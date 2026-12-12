@@ -1,20 +1,20 @@
 {
-  "name": "Inbound reply triage (Mohsin Jawad)",
+  "name": "Reply triage + drafted answers (Mohsin Jawad)",
   "nodes": [
     {
       "parameters": {
-        "content": "## Inbound reply triage\nBy **Mohsin Jawad** · github.com/mohsinjawad-gtm\n\nWatches a Gmail label (e.g. `outreach-replies`), has Claude label each reply, logs every reply to Sheets and pings Slack only for interested replies and referrals. Unsubscribes are always flagged. Nothing is auto-replied.",
-        "height": 300,
-        "width": 460,
+        "content": "## 📥 Reply triage + drafted answers\nby **Mohsin Jawad** · github.com/mohsinjawad-gtm\n\nWatches the Gmail label `outreach-replies`. Labels every reply, logs it to Sheets, pings Slack for hot ones, and puts a **draft** answer in Gmail for interested / referral / not-now replies.\n\nIt never sends anything. You read the draft and hit send.\n\nCredentials: Gmail, Anthropic (Header Auth `x-api-key`), Google Sheets, Slack.",
+        "height": 340,
+        "width": 480,
         "color": 6
       },
-      "id": "4ae3d820-782b-59dd-8988-963dfbb18bf9",
-      "name": "About this template",
+      "id": "aa665e61-8cbd-5e63-947e-a15b1075f312",
+      "name": "Read me first",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -60,
-        -360
+        -80,
+        -420
       ]
     },
     {
@@ -54,9 +54,27 @@
         "assignments": {
           "assignments": [
             {
-              "id": "512cbf22-a9a7-57ba-a2cd-5201a5ef03b3",
+              "id": "8e3700d0-9206-52ce-a847-fbe6679962c4",
               "name": "model",
               "value": "claude-haiku-5-5",
+              "type": "string"
+            },
+            {
+              "id": "95f6b63d-68c5-5fb2-901f-745db119c00f",
+              "name": "whatYouSell",
+              "value": "Describe your product in one sentence.",
+              "type": "string"
+            },
+            {
+              "id": "49351b84-b498-5aff-82af-06358257bf42",
+              "name": "bookingLink",
+              "value": "https://cal.com/your-link",
+              "type": "string"
+            },
+            {
+              "id": "d3062543-c82a-5165-ab49-e3ab331f4701",
+              "name": "repName",
+              "value": "Your Name",
               "type": "string"
             }
           ]
@@ -75,7 +93,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Gmail's simplified output uses capitalised keys; handle both shapes.\nconst m = $('Gmail: new reply').item.json;\nreturn { json: {\n  message_id: m.id || '',\n  thread_id: m.threadId || '',\n  from: m.From || m.from?.text || m.from || '',\n  subject: m.Subject || m.subject || '',\n  body: (m.text || m.snippet || '').slice(0, 4000),\n}};"
+        "jsCode": "// Gmail sends slightly different shapes; flatten them.\nconst m = $('Gmail: new reply').item.json;\nreturn { json: {\n  message_id: m.id || '',\n  thread_id: m.threadId || '',\n  from: m.From || m.from?.text || m.from || '',\n  reply_to: (m.from?.value?.[0]?.address) || ((m.From || '').match(/<([^>]+)>/) || [])[1] || m.From || '',\n  subject: m.Subject || m.subject || '',\n  body: (m.text || m.snippet || '').slice(0, 4000),\n}};"
       },
       "id": "e6a75ac1-19b1-51ec-991c-06f53bd570d7",
       "name": "Normalize email",
@@ -107,7 +125,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: $('Config').first().json.model, max_tokens: 300, messages: [{ role: 'user', content: `Classify this reply to a B2B cold outreach email.\\n\\nFrom: ${$json.from}\\nSubject: ${$json.subject}\\n\\n<<<\\n${$json.body}\\n>>>\\n\\nLabels (pick one):\\n- interested: wants to talk, asks for info, pricing or a time\\n- not_now: open but timing is wrong; capture any date they mention\\n- referral: points to someone else; capture that person\\n- not_interested: clear no\\n- out_of_office: auto-reply; capture the return date\\n- unsubscribe: asks to stop, remove, or not be contacted\\n- needs_review: anything ambiguous, angry, or legal\\n\\nIf any sentence asks to stop contact, the label MUST be unsubscribe, even if other parts sound positive.\\n\\nReturn ONLY JSON: {\"label\": string, \"confidence\": 0-1, \"summary\": string (max 20 words), \"next_step\": string, \"referral_contact\": string, \"return_date\": string}` }] }) }}",
+        "jsonBody": "={{ JSON.stringify({ model: $('Config').first().json.model, max_tokens: 500, messages: [{ role: 'user', content: `Label this reply to a B2B cold email, and if it's positive, draft the rep's answer.\\n\\nWe sell: ${$('Config').first().json.whatYouSell}\\nBooking link: ${$('Config').first().json.bookingLink}\\nRep's name: ${$('Config').first().json.repName}\\n\\nFrom: ${$json.from}\\nSubject: ${$json.subject}\\n<<<\\n${$json.body}\\n>>>\\n\\nLabels (pick one): interested | not_now | referral | not_interested | out_of_office | unsubscribe | needs_review\\n- If ANY sentence asks to stop contact, the label is unsubscribe. No exceptions.\\n- Angry, legal or confusing = needs_review.\\n\\ndraft_reply (only for interested / referral / not_now): under 70 words, casual and human, answer what they actually asked, no new product claims, end with one simple next step (the booking link for interested; thank them and ask for an intro for referral; confirm the follow-up timing for not_now). Sign with the rep's first name.\\n\\nReply with ONLY JSON: {\"label\": string, \"confidence\": 0-1, \"summary\": string (max 20 words), \"next_step\": string, \"referral_contact\": string, \"follow_up_date\": string, \"draft_reply\": string}` }] }) }}",
         "options": {
           "batching": {
             "batch": {
@@ -117,8 +135,8 @@
           }
         }
       },
-      "id": "fd89952a-ceb2-53e0-be3d-5abc0cdfca8f",
-      "name": "Claude: classify",
+      "id": "709f14e2-9f89-5c74-ba50-eca525c7b6aa",
+      "name": "Claude: label + draft",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
@@ -135,7 +153,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Pull the model's JSON answer out of the Anthropic response.\nconst text = ($json.content || []).map(b => b.text || '').join('').trim();\nlet parsed;\ntry {\n  const start = text.indexOf('{');\n  const end = text.lastIndexOf('}');\n  parsed = JSON.parse(text.slice(start, end + 1));\n} catch (e) {\n  parsed = { parse_error: true, raw: text.slice(0, 500) };\n}\nreturn { json: parsed };"
+        "jsCode": "// Grab the JSON out of Claude's reply. If it's broken, flag it instead of crashing.\nconst text = ($json.content || []).map(b => b.text || '').join('').trim();\ntry {\n  return { json: JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) };\n} catch (e) {\n  return { json: { parse_error: true, raw: text.slice(0, 500) } };\n}"
       },
       "id": "36fa0340-0405-56bf-a908-0265e52f594c",
       "name": "Parse answer",
@@ -149,7 +167,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Merge the email with the classification. Unsubscribe requests are always flagged.\nconst mail = $('Normalize email').item.json;\nconst r = $json;\nconst label = r.label || 'needs_review';\nreturn { json: {\n  received_at: new Date().toISOString(),\n  from: mail.from,\n  subject: mail.subject,\n  label,\n  confidence: r.confidence ?? '',\n  summary: r.summary || '',\n  next_step: r.next_step || '',\n  referral_contact: r.referral_contact || '',\n  return_date: r.return_date || '',\n  urgent: ['interested', 'referral'].includes(label) ? 'yes' : 'no',\n  compliance_flag: label === 'unsubscribe' ? 'REMOVE FROM ALL SEQUENCES' : '',\n  thread_id: mail.thread_id,\n}};"
+        "jsCode": "// Merge email + AI label. Unsubscribe always gets flagged.\nconst mail = $('Normalize email').item.json;\nconst r = $json;\nconst label = r.label || 'needs_review';\nreturn { json: {\n  received_at: new Date().toISOString(),\n  from: mail.from, subject: mail.subject, label,\n  confidence: r.confidence ?? '',\n  summary: r.summary || '', next_step: r.next_step || '',\n  referral_contact: r.referral_contact || '', follow_up_date: r.follow_up_date || '',\n  draft_reply: ['interested', 'referral', 'not_now'].includes(label) ? (r.draft_reply || '') : '',\n  hot: ['interested', 'referral'].includes(label) ? 'yes' : 'no',\n  compliance_flag: label === 'unsubscribe' ? 'REMOVE FROM ALL SEQUENCES' : '',\n  thread_id: mail.thread_id, reply_to: mail.reply_to,\n  subject_re: /^re:/i.test(mail.subject) ? mail.subject : `Re: ${mail.subject}`,\n}};"
       },
       "id": "c5d710a6-338c-52ae-b77e-ff1b64b0d5e5",
       "name": "Build row",
@@ -185,7 +203,7 @@
       "typeVersion": 4.5,
       "position": [
         1320,
-        -100
+        -160
       ],
       "credentials": {
         "googleSheetsOAuth2Api": {
@@ -200,12 +218,71 @@
           "options": {
             "caseSensitive": true,
             "leftValue": "",
-            "typeValidation": "strict"
+            "typeValidation": "loose"
           },
           "conditions": [
             {
-              "id": "c1b6a5a0-0000-4000-8000-000000000003",
-              "leftValue": "={{ $json.urgent }}",
+              "id": "c5f964b4-0cfb-5764-8b82-d56ea040986e",
+              "leftValue": "={{ $json.draft_reply }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "bd1eaa8a-79a5-5878-821b-47fdd426dc65",
+      "name": "Has a draft?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "={{ $json.subject_re }}",
+        "emailType": "text",
+        "message": "={{ $json.draft_reply }}",
+        "options": {
+          "threadId": "={{ $json.thread_id }}",
+          "sendTo": "={{ $json.reply_to }}"
+        }
+      },
+      "id": "98f40196-ebef-5bf1-aea4-8eeedbf677e0",
+      "name": "Gmail: save draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1540,
+        40
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "de95459e-9b55-54cb-9a08-17aa85ace2be",
+              "leftValue": "={{ $json.hot }}",
               "rightValue": "yes",
               "operator": {
                 "type": "string",
@@ -217,33 +294,36 @@
         },
         "options": {}
       },
-      "id": "1b749903-e2f6-57a8-8697-e28576818dd9",
-      "name": "Urgent?",
+      "id": "c39cdbff-307e-52b8-aa4e-fa4bccb81e4c",
+      "name": "Hot?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
         1320,
-        100
+        240
       ]
     },
     {
       "parameters": {
+        "authentication": "oAuth2",
+        "resource": "message",
+        "operation": "post",
         "select": "channel",
         "channelId": {
           "__rl": true,
           "mode": "name",
           "value": "#hot-replies"
         },
-        "text": "=:fire: *{{ $json.label }}* from {{ $json.from }}\n>{{ $json.summary }}\nNext step: {{ $json.next_step }}",
+        "text": "=:fire: *{{ $json.label }}* from {{ $json.from }}\n>{{ $json.summary }}\nNext: {{ $json.next_step }}\n_Draft reply is waiting in Gmail._",
         "otherOptions": {}
       },
-      "id": "a769070c-90f2-53fe-a7b0-32fa60ce05ef",
-      "name": "Slack: alert rep",
+      "id": "e6c8379a-1876-5695-80dc-0ec8d538dca0",
+      "name": "Slack: heads up",
       "type": "n8n-nodes-base.slack",
       "typeVersion": 2.2,
       "position": [
         1540,
-        100
+        240
       ],
       "credentials": {
         "slackOAuth2Api": {
@@ -280,14 +360,14 @@
       "main": [
         [
           {
-            "node": "Claude: classify",
+            "node": "Claude: label + draft",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Claude: classify": {
+    "Claude: label + draft": {
       "main": [
         [
           {
@@ -318,18 +398,35 @@
             "index": 0
           },
           {
-            "node": "Urgent?",
+            "node": "Has a draft?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Hot?",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Urgent?": {
+    "Has a draft?": {
       "main": [
         [
           {
-            "node": "Slack: alert rep",
+            "node": "Gmail: save draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Hot?": {
+      "main": [
+        [
+          {
+            "node": "Slack: heads up",
             "type": "main",
             "index": 0
           }
