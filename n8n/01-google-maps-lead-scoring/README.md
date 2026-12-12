@@ -1,53 +1,48 @@
-# Google Maps → AI-scored lead list (n8n template)
+# 🗺️ Google Maps → ready-to-call lead list
 
-Turn a Google Maps search into a ranked list of local businesses, each with an ICP fit score, the evidence behind it, and a drafted first line. Rows land in Google Sheets for a rep to review. **Nothing is sent to prospects.**
+Type "dental clinic, Austin" and get back a sheet of real businesses with emails, a fit score, the proof behind it, and a first line you can actually send.
 
-Built by [Mohsin Jawad](https://github.com/mohsinjawad-gtm), GTM automation engineer and former Senior SDR / Sales Manager.
+By [Mohsin Jawad](https://github.com/mohsinjawad-gtm) · n8n template · free
 
-## What it does
+## What you get in the sheet
 
-```
-Run → Config → Apify (Google Maps) → Clean & dedupe → Fetch homepage → Extract text
-    → Claude (score + first line, quotes required) → Parse → IF score ≥ min
-        ├─ true  → Sheet: Review queue
-        └─ false → Sheet: Nurture
-```
-
-| Output column | Meaning |
+| Column | What it is |
 |---|---|
-| `fit_score` | 0–100 fit against the ICP you wrote in Config |
-| `reasons` | Why it scored that way |
-| `evidence` | Each claim with an exact quote from the website, so you can check it |
-| `first_line` | A one-sentence opener grounded in the evidence (empty if the site was too thin) |
-| `needs_human_check` | `yes` when the site text was thin or the model output could not be parsed |
+| `fit_score` | 0–100, how well they match the ICP you wrote |
+| `emails_found` | Emails pulled straight off their homepage |
+| `online_booking` / `chat_widget` | Tools spotted on their site (Calendly, Zocdoc, Intercom…), great for personalizing |
+| `why` + `proof` | Why it scored that way, with exact quotes from their site |
+| `first_line` | One sentence opener. Empty if their site was too thin to say anything real |
+| `check_this` | Tells you when something looks off |
 
-## Setup (about 10 minutes)
+Good fits land in the `Hot` tab, everything else in `Maybe later`.
 
-1. In n8n: **Workflows → Import from file** → `workflow.json`.
-2. Create three credentials:
-   - **Apify:** *Query Auth*, name `token`, value = your Apify API token.
-   - **Anthropic:** *Header Auth*, name `x-api-key`, value = your Anthropic API key.
-   - **Google Sheets:** OAuth2.
-3. Make a Google Sheet with two tabs, `Review queue` and `Nurture`, and paste its URL into both Sheet nodes.
-4. Edit the **Config** node: `search`, `location`, `maxPlaces`, `icp`, `minScore`, `model`.
-5. Run it with **maxPlaces = 5** first and check the sheet before scaling up.
+## How it works
 
-## Cost and limits
+```
+Run → Config → Apify (Google Maps) → dedupe → fetch homepage → read it (emails, tools, socials)
+    → Claude scores + writes a line (must quote the site) → Hot or Maybe later
+```
 
-- Apify charges per place scraped (Google Maps scraper); check the actor's current pricing before large runs.
-- One Claude call per business with a website. Calls are batched 5 at a time with a 2-second pause to stay under rate limits.
-- Homepages that block bots return little text. Those rows get a low score and `needs_human_check = yes` instead of a made-up opener.
+## Set it up (about 10 min)
 
-## Why it's built this way
+1. Import `workflow.json` into n8n.
+2. Add credentials:
+   - **Apify:** Query Auth, name `token`, value = your Apify token
+   - **Anthropic:** Header Auth, name `x-api-key`, value = your key
+   - **Google Sheets:** sign in with Google
+3. Make a sheet with two tabs: `Hot` and `Maybe later`. Paste the sheet URL into both Sheet nodes.
+4. Edit **Config**: what to search, where, your ICP, and the min score.
+5. First run: set `maxPlaces` to 5. Check the sheet. Then go bigger.
 
-- **Quotes required.** The model must quote the website for every claim. A first line you can't trace back to a source doesn't get sent.
-- **Dedupe by domain.** Chains and duplicate listings otherwise burn credits.
-- **Human in the loop.** The workflow stops at a sheet on purpose. A rep reads and decides.
+## Good to know
 
-## Ideas to extend
+- Apify charges per place. Check their pricing before you scrape 1,000 businesses.
+- Some sites block bots. Those rows get flagged instead of getting a made-up opener.
+- Emails come from the homepage only. For a specific person's email, add Clay or Hunter after this.
 
-- Add a Clay or Hunter step to find the decision-maker's email.
-- Swap the Manual trigger for a Schedule trigger and a list of cities.
-- Push the Review queue into your CRM instead of a sheet.
+## Make it yours
 
-MIT licensed. If you use it, a ⭐ on the repo helps others find it.
+- Swap the manual trigger for a schedule and loop through a list of cities.
+- Send `Hot` straight into your CRM instead of a sheet.
+- Change the ICP text and you've got a totally different list. That's the whole trick.
