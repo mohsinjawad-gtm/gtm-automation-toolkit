@@ -1,0 +1,412 @@
+{
+  "name": "Hiring-signal radar (Mohsin Jawad)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🧲 Hiring-signal radar\nby **Mohsin Jawad** · github.com/mohsinjawad-gtm\n\nEvery weekday morning it pulls fresh job posts for roles you care about, groups them by company, and tells you who to email, why now, and what to say. Top 5 go to Slack, everything goes to Sheets.\n\nSetup: edit **Config** (jobTitle, country, ICP, whatYouSell). Credentials: Apify (Query Auth `token`), Anthropic (Header Auth `x-api-key`), Google Sheets, Slack.",
+        "height": 340,
+        "width": 480,
+        "color": 6
+      },
+      "id": "aa665e61-8cbd-5e63-947e-a15b1075f312",
+      "name": "Read me first",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "02f4b163-f6a0-59be-955c-9bb375c83e94",
+      "name": "Weekdays 8am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cdc2aeb1-1193-525c-9372-bb759d8ed2f4",
+              "name": "jobTitle",
+              "value": "sales development representative",
+              "type": "string"
+            },
+            {
+              "id": "416e0bde-4c3f-552b-829a-d760d282d330",
+              "name": "country",
+              "value": "US",
+              "type": "string"
+            },
+            {
+              "id": "9a36845c-6ebb-506a-80db-fe39e3b7235a",
+              "name": "location",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "591e7fcc-294d-57c8-b000-226bb8270f58",
+              "name": "maxJobs",
+              "value": 100,
+              "type": "number"
+            },
+            {
+              "id": "173539f0-d030-5d33-b3c2-fba17fa86e8d",
+              "name": "maxAgeDays",
+              "value": 7,
+              "type": "number"
+            },
+            {
+              "id": "b1d25b6c-2fdb-55bd-b5ab-2e8120362259",
+              "name": "minRoles",
+              "value": 2,
+              "type": "number"
+            },
+            {
+              "id": "72696ffd-656d-5bad-9205-ca0bd8a23be5",
+              "name": "maxCompanies",
+              "value": 25,
+              "type": "number"
+            },
+            {
+              "id": "c83b71be-4b88-5f71-9c66-5869adbcf0cc",
+              "name": "icp",
+              "value": "B2B SaaS companies with 50-500 employees building or scaling an outbound sales team.",
+              "type": "string"
+            },
+            {
+              "id": "95f6b63d-68c5-5fb2-901f-745db119c00f",
+              "name": "whatYouSell",
+              "value": "Describe your product in one sentence.",
+              "type": "string"
+            },
+            {
+              "id": "8e3700d0-9206-52ce-a847-fbe6679962c4",
+              "name": "model",
+              "value": "claude-sonnet-5-5",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cb3f5ed6-eee7-5ec7-81f6-a4ddacf2278c",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/misceres~indeed-scraper/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ position: $json.jobTitle, country: $json.country, location: $json.location, maxItems: $json.maxJobs, parseCompanyDetails: false, saveOnlyUniqueItems: true, followApplyRedirects: false }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "7f93b86a-27d0-5ba9-b652-519265eef037",
+      "name": "Apify: job posts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "",
+          "name": "Apify token (query: token)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Group job posts by company. 2+ fresh roles = a hiring push worth acting on.\nconst cfg = $('Config').first().json;\nconst maxAgeDays = Number(cfg.maxAgeDays) || 7;\nconst now = Date.now();\nconst ageDays = j => {\n  const d = Date.parse(j.postingDateParsed || j.postedAt || j.datePosted || '');\n  if (!Number.isNaN(d)) return (now - d) / 864e5;\n  const m = String(j.postedAt || '').match(/(\\d+)\\s*(hour|day)/i);\n  if (m) return m[2].toLowerCase().startsWith('hour') ? 0 : Number(m[1]);\n  return /just|today|new/i.test(String(j.postedAt || '')) ? 0 : 999;\n};\nconst byCo = {};\nfor (const { json: j } of $input.all()) {\n  const company = (j.company || j.companyName || '').trim();\n  if (!company) continue;\n  const age = ageDays(j);\n  if (age > maxAgeDays) continue;\n  (byCo[company] ||= []).push({\n    title: j.positionName || j.title || '',\n    location: j.location || '',\n    url: j.url || j.externalApplyLink || '',\n    age_days: Math.round(age),\n    snippet: String(j.description || '').replace(/\\s+/g, ' ').slice(0, 600),\n  });\n}\nconst minRoles = Number(cfg.minRoles) || 1;\nreturn Object.entries(byCo)\n  .filter(([, jobs]) => jobs.length >= minRoles)\n  .sort((a, b) => b[1].length - a[1].length)\n  .slice(0, Number(cfg.maxCompanies) || 25)\n  .map(([company, jobs]) => ({ json: {\n    company,\n    open_roles: jobs.length,\n    titles: [...new Set(jobs.map(j => j.title))].join(' | '),\n    freshest_days: Math.min(...jobs.map(j => j.age_days)),\n    links: jobs.map(j => j.url).filter(Boolean).slice(0, 3).join(' '),\n    job_text: jobs.slice(0, 3).map(j => `${j.title} (${j.location})\\n${j.snippet}`).join('\\n---\\n'),\n  }}));"
+      },
+      "id": "d6d69eb9-5ee5-575f-adb7-b7110b9762d2",
+      "name": "Group by company",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Config').first().json.model, max_tokens: 500, messages: [{ role: 'user', content: `A company is hiring. Help a rep who sells \"${$('Config').first().json.whatYouSell}\" act on it today.\\n\\nCompany: ${$json.company}\\nOpen roles found: ${$json.open_roles} (${$json.titles})\\nNewest post: ${$json.freshest_days} days ago\\n\\nJob post excerpts:\\n<<<\\n${$json.job_text}\\n>>>\\n\\nOur ICP: ${$('Config').first().json.icp}\\n\\nThink like a good SDR:\\n1. Who should we email? The hiring manager or the leader of this team, NOT HR. Give a job title.\\n2. Why now? What does this hiring push tell us about their priorities, using only what's in the posts?\\n3. Write a first line that mentions the specific roles, under 25 words, no 'I noticed', no 'congrats'.\\n4. Score fit with our ICP 0-100. If the posts don't relate to what we sell, score under 30.\\n\\nReply with ONLY JSON: {\"fit_score\": 0-100, \"contact_title\": string, \"why_now\": string, \"first_line\": string, \"quote_from_post\": string}` }] }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 2000
+            }
+          }
+        }
+      },
+      "id": "b572a766-d4b1-5542-b1bf-69133dc20b87",
+      "name": "Claude: who + why + opener",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Anthropic API key (x-api-key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Grab the JSON out of Claude's reply. If it's broken, flag it instead of crashing.\nconst text = ($json.content || []).map(b => b.text || '').join('').trim();\ntry {\n  return { json: JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) };\n} catch (e) {\n  return { json: { parse_error: true, raw: text.slice(0, 500) } };\n}"
+      },
+      "id": "36fa0340-0405-56bf-a908-0265e52f594c",
+      "name": "Parse answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const co = $('Group by company').item.json;\nconst r = $json;\nreturn { json: {\n  fit_score: Number(r.fit_score ?? 0),\n  company: co.company, open_roles: co.open_roles, titles: co.titles,\n  freshest_days: co.freshest_days,\n  email_this_person: r.contact_title || '',\n  why_now: r.why_now || '', first_line: r.first_line || '',\n  proof: r.quote_from_post || '',\n  job_links: co.links,\n  check_this: r.parse_error ? 'AI answer broke, check manually' : '',\n  found_at: new Date().toISOString(),\n}};"
+      },
+      "id": "c5d710a6-338c-52ae-b77e-ff1b64b0d5e5",
+      "name": "Build row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Hiring signals"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "f303e84a-ec37-583c-8043-193803c4e8d3",
+      "name": "Sheet: Hiring signals",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1540,
+        -100
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// One Slack message with today's best 5. Old signals go stale fast, so act today.\nconst rows = $input.all().map(i => i.json).sort((a, b) => b.fit_score - a.fit_score).slice(0, 5);\nif (!rows.length) return [{ json: { text: ':zzz: No strong hiring signals today.' } }];\nconst lines = rows.map((r, i) =>\n  `*${i + 1}. ${r.company}* · ${r.open_roles} role(s) · fit ${r.fit_score}\\n` +\n  `Email: ${r.email_this_person}\\nWhy now: ${r.why_now}\\nOpener: _${r.first_line}_`);\nreturn [{ json: { text: `:mag: *Today's hiring signals*\\n\\n${lines.join('\\n\\n')}\\n\\nFull list is in the sheet.` } }];"
+      },
+      "id": "c365da5d-70d9-5b5c-a067-ec75660ae76e",
+      "name": "Top 5 digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#signals"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {}
+      },
+      "id": "8d1aa7cb-1b4d-57fe-a1dc-afb2f8a1c0d0",
+      "name": "Slack: daily digest",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        100
+      ],
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "",
+          "name": "Slack account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Weekdays 8am": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Apify: job posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify: job posts": {
+      "main": [
+        [
+          {
+            "node": "Group by company",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Group by company": {
+      "main": [
+        [
+          {
+            "node": "Claude: who + why + opener",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude: who + why + opener": {
+      "main": [
+        [
+          {
+            "node": "Parse answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse answer": {
+      "main": [
+        [
+          {
+            "node": "Build row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build row": {
+      "main": [
+        [
+          {
+            "node": "Sheet: Hiring signals",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Top 5 digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Top 5 digest": {
+      "main": [
+        [
+          {
+            "node": "Slack: daily digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
