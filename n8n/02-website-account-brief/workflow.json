@@ -1,74 +1,69 @@
 {
-  "name": "Website → cited account brief (Mohsin Jawad)",
+  "name": "Auto meeting-prep brief in Slack (Mohsin Jawad)",
   "nodes": [
     {
       "parameters": {
-        "content": "## Website → cited account brief\nBy **Mohsin Jawad** · github.com/mohsinjawad-gtm\n\nFill the form with a company website. Apify crawls a few pages, Claude writes a pre-call brief where every fact cites its page, and the brief lands in Google Sheets. Bullets without a citation are counted and flagged.",
-        "height": 300,
-        "width": 460,
+        "content": "## 📅 Auto meeting-prep brief in Slack\nby **Mohsin Jawad** · github.com/mohsinjawad-gtm\n\nEvery 15 min it checks your calendar. For any meeting in the next hour with someone outside your company, it reads their website and DMs you a short cited brief.\n\nSetup: set `yourDomain`, `whatYouSell` and `slackUser` in **Config**. Credentials: Google Calendar, Anthropic (Header Auth `x-api-key`), Slack.\n\nNote: the 'already briefed' memory only saves on active (production) runs, not manual test runs.",
+        "height": 340,
+        "width": 480,
         "color": 6
       },
-      "id": "4ae3d820-782b-59dd-8988-963dfbb18bf9",
-      "name": "About this template",
+      "id": "aa665e61-8cbd-5e63-947e-a15b1075f312",
+      "name": "Read me first",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -60,
-        -360
+        -80,
+        -420
       ]
     },
     {
       "parameters": {
-        "formTitle": "Account brief",
-        "formDescription": "Paste a company website. The brief will appear in your Account briefs sheet in about a minute.",
-        "formFields": {
-          "values": [
+        "rule": {
+          "interval": [
             {
-              "fieldLabel": "Company website",
-              "placeholder": "https://example.com",
-              "requiredField": true
+              "field": "minutes",
+              "minutesInterval": 15
             }
           ]
-        },
-        "options": {}
+        }
       },
-      "id": "f81e0a5d-10d0-5142-be09-b77c7efe67b5",
-      "name": "Brief request form",
-      "type": "n8n-nodes-base.formTrigger",
-      "typeVersion": 2.2,
+      "id": "21499844-39df-58dd-aae8-9948ba582efc",
+      "name": "Every 15 min",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
       "position": [
         0,
         0
-      ],
-      "webhookId": "5b1e1d2a-7c3e-4a51-9a59-acb0f0b1e001"
+      ]
     },
     {
       "parameters": {
         "assignments": {
           "assignments": [
             {
-              "id": "4cd1218c-cf26-5811-8892-2a2f529e21d6",
-              "name": "website",
-              "value": "={{ $json['Company website'] }}",
+              "id": "51649034-fdcf-5234-9219-9067ca35c83f",
+              "name": "yourDomain",
+              "value": "yourcompany.com",
               "type": "string"
             },
             {
-              "id": "7bfd96b8-0ad4-5195-8cbd-c7b064a1d8e2",
+              "id": "95f6b63d-68c5-5fb2-901f-745db119c00f",
               "name": "whatYouSell",
-              "value": "Describe your product in one sentence here.",
+              "value": "Describe your product in one sentence.",
               "type": "string"
             },
             {
-              "id": "512cbf22-a9a7-57ba-a2cd-5201a5ef03b3",
+              "id": "a8c2603f-9155-5a41-acd5-0861e9d2011d",
+              "name": "slackUser",
+              "value": "@your.slack.name",
+              "type": "string"
+            },
+            {
+              "id": "8e3700d0-9206-52ce-a847-fbe6679962c4",
               "name": "model",
               "value": "claude-sonnet-5-5",
               "type": "string"
-            },
-            {
-              "id": "a87c1855-9b62-5c37-ae3f-9644e05a749c",
-              "name": "maxPages",
-              "value": 6,
-              "type": "number"
             }
           ]
         },
@@ -85,42 +80,130 @@
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "https://api.apify.com/v2/acts/apify~website-content-crawler/run-sync-get-dataset-items",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpQueryAuth",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ startUrls: [{ url: $json.website }], maxCrawlPages: $json.maxPages, maxCrawlDepth: 1, crawlerType: 'cheerio', saveMarkdown: false }) }}",
-        "options": {
-          "timeout": 300000
-        }
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "primary"
+        },
+        "limit": 25,
+        "timeMin": "={{ $now.toISO() }}",
+        "timeMax": "={{ $now.plus({ minutes: 60 }).toISO() }}",
+        "options": {}
       },
-      "id": "74f03593-d4d6-59d3-b948-25b065bc6b92",
-      "name": "Apify: crawl site",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
+      "id": "630b43be-d7ed-52be-9a0a-edb7bbc00ccc",
+      "name": "Calendar: next hour",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
       "position": [
         440,
         0
       ],
       "credentials": {
-        "httpQueryAuth": {
+        "googleCalendarOAuth2Api": {
           "id": "",
-          "name": "Apify token (query: token)"
+          "name": "Google Calendar account"
         }
       }
     },
     {
       "parameters": {
-        "jsCode": "// Number each crawled page so Claude can cite it as [1], [2], ...\nconst pages = $input.all()\n  .map(i => i.json)\n  .filter(p => p.text && p.text.length > 100)\n  .slice(0, 6);\nconst sources = pages.map((p, i) => `[${i + 1}] ${p.url}`).join('\\n');\nconst corpus = pages\n  .map((p, i) => `SOURCE [${i + 1}] ${p.url}\\n${p.text.slice(0, 3500)}`)\n  .join('\\n\\n');\nreturn [{ json: {\n  website: $('Config').first().json.website,\n  page_count: pages.length,\n  sources,\n  corpus,\n}}];"
+        "jsCode": "// Find upcoming meetings with people OUTSIDE your company that we haven't briefed yet.\nconst cfg = $('Config').first().json;\nconst mine = cfg.yourDomain.toLowerCase().trim();\nconst personal = ['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'yahoo.com', 'icloud.com', 'proton.me', 'protonmail.com'];\nconst memory = $getWorkflowStaticData('global');\nmemory.done = memory.done || {};\n\nconst out = [];\nfor (const { json: ev } of $input.all()) {\n  if (!ev.id || memory.done[ev.id]) continue;\n  const guests = (ev.attendees || []).filter(a => a.email && !a.resource);\n  const external = guests.filter(a => {\n    const d = a.email.split('@')[1].toLowerCase();\n    return d !== mine && !personal.includes(d);\n  });\n  if (!external.length) continue;\n  memory.done[ev.id] = Date.now();\n  const domain = external[0].email.split('@')[1].toLowerCase();\n  out.push({ json: {\n    event_id: ev.id,\n    title: ev.summary || '(no title)',\n    starts: ev.start?.dateTime || ev.start?.date || '',\n    domain,\n    who: external.map(a => `${a.displayName || a.email.split('@')[0]} <${a.email}>`).join(', '),\n  }});\n}\n// forget meetings older than 14 days so memory stays small\nfor (const [k, t] of Object.entries(memory.done)) if (Date.now() - t > 14 * 864e5) delete memory.done[k];\nreturn out;"
       },
-      "id": "3a605e3c-acf5-533b-8a52-c65af2e04cd2",
-      "name": "Number sources",
+      "id": "21cec656-f60c-5123-9081-275af19d7dcd",
+      "name": "Find external meetings",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://' + $json.domain }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "maxRedirects": 5
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (compatible; meeting-prep/1.0)"
+            }
+          ]
+        }
+      },
+      "id": "48fedd7a-7da4-522d-a6fa-e7bf43c033c8",
+      "name": "Fetch homepage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://' + $('Find external meetings').item.json.domain + '/about' }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "maxRedirects": 5
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (compatible; meeting-prep/1.0)"
+            }
+          ]
+        }
+      },
+      "id": "753aa50f-58c4-5bf7-abb7-16c1e118e1c8",
+      "name": "Fetch about page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "function toText(html) {\n  return (typeof html === 'string' ? html : '')\n    .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n    .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/&nbsp;|&amp;|&quot;|&#39;/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n}\n\n// Put homepage + about page together, numbered so Claude can cite them.\nconst m = $('Find external meetings').item.json;\nconst home = toText($('Fetch homepage').item.json.data).slice(0, 4000);\nconst about = toText($json.data).slice(0, 3000);\nconst pages = [];\nif (home.length > 150) pages.push({ url: `https://${m.domain}`, text: home });\nif (about.length > 150) pages.push({ url: `https://${m.domain}/about`, text: about });\nreturn { json: {\n  ...m,\n  pages_read: pages.length,\n  sources: pages.map((p, i) => `[${i + 1}] ${p.url}`).join('\\n'),\n  corpus: pages.map((p, i) => `SOURCE [${i + 1}] ${p.url}\\n${p.text}`).join('\\n\\n'),\n}};"
+      },
+      "id": "3c6d6b10-62b0-5f08-aa60-ae1bb89eb364",
+      "name": "Combine pages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
         0
       ]
     },
@@ -145,7 +228,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: $('Config').first().json.model, max_tokens: 900, messages: [{ role: 'user', content: `You are preparing a pre-call account brief for a B2B sales rep who sells: ${$('Config').first().json.whatYouSell}\\n\\nBelow are pages from ${$json.website}, each labelled with a source number.\\n\\n${$json.corpus}\\n\\nWrite the brief in markdown with these sections:\\n## Snapshot (what they do, who they sell to, size signals)\\n## Signals worth mentioning (hiring, launches, expansion, tech used)\\n## Likely priorities for this buyer\\n## 3 discovery questions\\n## Opening line\\n\\nRules: every factual bullet ends with its source like [2]. If something is your inference, start the bullet with 'Inference:'. If the pages do not say it, do not state it. Keep it under 250 words.` }] }) }}",
+        "jsonBody": "={{ JSON.stringify({ model: $('Config').first().json.model, max_tokens: 700, messages: [{ role: 'user', content: `You're a sharp sales assistant. A rep who sells \"${$('Config').first().json.whatYouSell}\" has a call soon.\\n\\nMeeting: ${$json.title} at ${$json.starts}\\nOn the call: ${$json.who}\\nCompany site: ${$json.domain}\\n\\n${$json.corpus || 'No pages could be read.'}\\n\\nWrite a Slack-ready brief, casual and skimmable, under 170 words:\\n*What they do* (1-2 lines)\\n*Worth mentioning* (2-3 bullets: launches, hiring, customers, numbers)\\n*Probably cares about* (2 bullets)\\n*Ask them* (3 short questions)\\n*Open with* (one line)\\n\\nRules: every fact ends with its source like [1]. Guesses start with 'Guess:'. If the pages don't say it, don't say it. If no pages were read, say so in one line and only list questions.` }] }) }}",
         "options": {
           "batching": {
             "batch": {
@@ -160,7 +243,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        880,
+        1540,
         0
       ],
       "credentials": {
@@ -172,54 +255,50 @@
     },
     {
       "parameters": {
-        "jsCode": "// One row per account: the brief, the source list and a warning flag.\nconst ctx = $('Number sources').first().json;\nconst text = ($json.content || []).map(b => b.text || '').join('').trim();\nconst uncited = text.split('\\n').filter(l => /^[-*]/.test(l.trim()) && !/\\[\\d+\\]/.test(l)).length;\nreturn [{ json: {\n  website: ctx.website,\n  brief: text,\n  sources: ctx.sources,\n  pages_read: ctx.page_count,\n  uncited_bullets: uncited,\n  needs_human_check: uncited > 0 || ctx.page_count === 0 ? 'yes' : 'no',\n  created_at: new Date().toISOString(),\n}}];"
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Build the Slack message.\nconst m = $('Combine pages').item.json;\nconst brief = ($json.content || []).map(b => b.text || '').join('').trim();\nconst time = m.starts ? new Date(m.starts).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '';\nreturn { json: {\n  slack_text: `:calendar: *${m.title}* ${time ? '· ' + time : ''}\\n_${m.who}_\\n\\n${brief}\\n\\n_Sources:_\\n${m.sources || 'none'}`,\n}};"
       },
-      "id": "c5d710a6-338c-52ae-b77e-ff1b64b0d5e5",
-      "name": "Build row",
+      "id": "0eeab3b7-3898-55b9-9a5d-67b546f64b44",
+      "name": "Format for Slack",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1100,
+        1760,
         0
       ]
     },
     {
       "parameters": {
-        "operation": "append",
-        "documentId": {
+        "authentication": "oAuth2",
+        "resource": "message",
+        "operation": "post",
+        "select": "user",
+        "user": {
           "__rl": true,
-          "mode": "url",
-          "value": ""
+          "mode": "username",
+          "value": "={{ $('Config').first().json.slackUser }}"
         },
-        "sheetName": {
-          "__rl": true,
-          "mode": "name",
-          "value": "Account briefs"
-        },
-        "columns": {
-          "mappingMode": "autoMapInputData",
-          "value": {}
-        },
-        "options": {}
+        "text": "={{ $json.slack_text }}",
+        "otherOptions": {}
       },
-      "id": "09fce257-58ac-5f30-afe3-ad1c15967ab3",
-      "name": "Sheet: Account briefs",
-      "type": "n8n-nodes-base.googleSheets",
-      "typeVersion": 4.5,
+      "id": "c1b87745-1fc2-5580-aebf-dcf04341e2b4",
+      "name": "Slack: DM me",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
       "position": [
-        1320,
+        1980,
         0
       ],
       "credentials": {
-        "googleSheetsOAuth2Api": {
+        "slackOAuth2Api": {
           "id": "",
-          "name": "Google Sheets account"
+          "name": "Slack account"
         }
       }
     }
   ],
   "connections": {
-    "Brief request form": {
+    "Every 15 min": {
       "main": [
         [
           {
@@ -234,25 +313,58 @@
       "main": [
         [
           {
-            "node": "Apify: crawl site",
+            "node": "Calendar: next hour",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Apify: crawl site": {
+    "Calendar: next hour": {
       "main": [
         [
           {
-            "node": "Number sources",
+            "node": "Find external meetings",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Number sources": {
+    "Find external meetings": {
+      "main": [
+        [
+          {
+            "node": "Fetch homepage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch homepage": {
+      "main": [
+        [
+          {
+            "node": "Fetch about page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch about page": {
+      "main": [
+        [
+          {
+            "node": "Combine pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine pages": {
       "main": [
         [
           {
@@ -267,18 +379,18 @@
       "main": [
         [
           {
-            "node": "Build row",
+            "node": "Format for Slack",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Build row": {
+    "Format for Slack": {
       "main": [
         [
           {
-            "node": "Sheet: Account briefs",
+            "node": "Slack: DM me",
             "type": "main",
             "index": 0
           }
