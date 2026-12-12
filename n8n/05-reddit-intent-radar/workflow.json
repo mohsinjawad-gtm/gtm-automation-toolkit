@@ -1,0 +1,442 @@
+{
+  "name": "Reddit intent radar (Mohsin Jawad)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 👂 Reddit intent radar\nby **Mohsin Jawad** · github.com/mohsinjawad-gtm\n\nEvery 3 hours it searches the subreddits you pick for your keywords, has Claude find people who are asking for a tool or complaining about a competitor, and pings Slack with a helpful reply idea.\n\nBe a good Redditor: help first, follow each subreddit's rules, never spam. Nothing is posted for you.\n\nSetup: edit **Config**. Credentials: Anthropic (Header Auth `x-api-key`), Google Sheets, Slack.",
+        "height": 340,
+        "width": 480,
+        "color": 6
+      },
+      "id": "aa665e61-8cbd-5e63-947e-a15b1075f312",
+      "name": "Read me first",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 3
+            }
+          ]
+        }
+      },
+      "id": "bacf1be4-9caa-5ee0-ac24-97aa89bede91",
+      "name": "Every 3 hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5bc037b8-b3c7-5ae4-a914-004fb33830e7",
+              "name": "subreddits",
+              "value": "sales+salesforce+SaaS+startups+coldemail",
+              "type": "string"
+            },
+            {
+              "id": "60722374-b6ce-5014-9a8f-f96dc97a997f",
+              "name": "keywords",
+              "value": "\"looking for\" OR \"recommend\" OR \"alternative to\" OR \"anyone use\"",
+              "type": "string"
+            },
+            {
+              "id": "53b47c5a-21c7-5c58-9a45-7dad0963704c",
+              "name": "competitors",
+              "value": "Apollo, ZoomInfo, Outreach",
+              "type": "string"
+            },
+            {
+              "id": "95f6b63d-68c5-5fb2-901f-745db119c00f",
+              "name": "whatYouSell",
+              "value": "Describe your product in one sentence.",
+              "type": "string"
+            },
+            {
+              "id": "0529d0c7-f763-5090-9434-46300f739643",
+              "name": "maxAgeHours",
+              "value": 24,
+              "type": "number"
+            },
+            {
+              "id": "e536b7eb-138a-51c7-96d6-61be1b867783",
+              "name": "minScore",
+              "value": 7,
+              "type": "number"
+            },
+            {
+              "id": "8e3700d0-9206-52ce-a847-fbe6679962c4",
+              "name": "model",
+              "value": "claude-haiku-5-5",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cb3f5ed6-eee7-5ec7-81f6-a4ddacf2278c",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://www.reddit.com/r/' + $json.subreddits + '/search.json' }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.keywords }}"
+            },
+            {
+              "name": "restrict_sr",
+              "value": "on"
+            },
+            {
+              "name": "sort",
+              "value": "new"
+            },
+            {
+              "name": "t",
+              "value": "day"
+            },
+            {
+              "name": "limit",
+              "value": "50"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "n8n:intent-radar:v1.0 (by /u/your_reddit_username)"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "64d0eee8-c94c-532d-8640-d5afc10edc7c",
+      "name": "Reddit: search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Flatten Reddit results, skip posts we've already seen (memory works on active runs).\nconst memory = $getWorkflowStaticData('global');\nmemory.seen = memory.seen || {};\nconst maxAgeH = Number($('Config').first().json.maxAgeHours) || 24;\nconst out = [];\nfor (const { json: res } of $input.all()) {\n  for (const { data: p } of (res?.data?.children || [])) {\n    if (!p || memory.seen[p.id]) continue;\n    const ageH = (Date.now() / 1000 - (p.created_utc || 0)) / 3600;\n    if (ageH > maxAgeH || p.over_18 || p.stickied) continue;\n    memory.seen[p.id] = Date.now();\n    out.push({ json: {\n      id: p.id, subreddit: p.subreddit, title: p.title || '',\n      body: String(p.selftext || '').slice(0, 2500),\n      url: 'https://www.reddit.com' + (p.permalink || ''),\n      comments: p.num_comments ?? 0, upvotes: p.score ?? 0, age_hours: Math.round(ageH),\n    }});\n  }\n}\nfor (const [k, t] of Object.entries(memory.seen)) if (Date.now() - t > 7 * 864e5) delete memory.seen[k];\nreturn out;"
+      },
+      "id": "7c4d53ee-63e8-52b2-9be0-09289c72ab56",
+      "name": "Flatten + dedupe",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Config').first().json.model, max_tokens: 450, messages: [{ role: 'user', content: `You scan Reddit for people a rep could genuinely help. We sell: ${$('Config').first().json.whatYouSell}\\nCompetitors: ${$('Config').first().json.competitors}\\n\\nr/${$json.subreddit} · ${$json.upvotes} upvotes · ${$json.comments} comments · ${$json.age_hours}h old\\nTitle: ${$json.title}\\n<<<\\n${$json.body}\\n>>>\\n\\nClassify intent (pick one): asking_for_tool | complaining_about_competitor | describing_the_pain | just_discussing | not_relevant\\nScore 1-10 how likely this person would welcome help from us right now. Be strict: most posts are 1-3.\\nhelpful_reply: a Reddit comment that actually helps first (answer their question, share a tip). Mention our product only if it truly fits, and say you work there. Under 90 words, casual, no links, no marketing speak.\\n\\nReply with ONLY JSON: {\"intent\": string, \"score\": 1-10, \"pain_in_their_words\": string, \"helpful_reply\": string}` }] }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 2000
+            }
+          }
+        }
+      },
+      "id": "1c91512b-8d23-52d4-8896-91bd815ac6d0",
+      "name": "Claude: is this a lead?",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Anthropic API key (x-api-key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Grab the JSON out of Claude's reply. If it's broken, flag it instead of crashing.\nconst text = ($json.content || []).map(b => b.text || '').join('').trim();\ntry {\n  return { json: JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) };\n} catch (e) {\n  return { json: { parse_error: true, raw: text.slice(0, 500) } };\n}"
+      },
+      "id": "36fa0340-0405-56bf-a908-0265e52f594c",
+      "name": "Parse answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const p = $('Flatten + dedupe').item.json;\nconst r = $json;\nreturn { json: {\n  score: Number(r.score ?? 0), intent: r.intent || '',\n  subreddit: p.subreddit, title: p.title, url: p.url,\n  pain_in_their_words: r.pain_in_their_words || '',\n  helpful_reply: r.helpful_reply || '',\n  age_hours: p.age_hours, comments: p.comments,\n  check_this: r.parse_error ? 'AI answer broke, check manually' : '',\n  found_at: new Date().toISOString(),\n}};"
+      },
+      "id": "c5d710a6-338c-52ae-b77e-ff1b64b0d5e5",
+      "name": "Build row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "bc3fbebf-eb2e-5dda-a679-ca502c000ab6",
+              "leftValue": "={{ $json.score }}",
+              "rightValue": "={{ $('Config').first().json.minScore }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b40e8fbe-f48c-503d-9766-3f569225ef01",
+      "name": "Worth a reply?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Reddit leads"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "84122297-ee53-5ef2-9e5b-7ccf812ee11a",
+      "name": "Sheet: Reddit leads",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1760,
+        -100
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#reddit-leads"
+        },
+        "text": "=:speech_balloon: *{{ $json.intent }}* · r/{{ $json.subreddit }} · score {{ $json.score }}\n<{{ $json.url }}|{{ $json.title }}>\n>{{ $json.pain_in_their_words }}\n\n*Reply idea:*\n{{ $json.helpful_reply }}",
+        "otherOptions": {}
+      },
+      "id": "6d334090-8a99-58d0-9716-131ec200b87f",
+      "name": "Slack: someone needs help",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        -100
+      ],
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "",
+          "name": "Slack account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 3 hours": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Reddit: search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reddit: search": {
+      "main": [
+        [
+          {
+            "node": "Flatten + dedupe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flatten + dedupe": {
+      "main": [
+        [
+          {
+            "node": "Claude: is this a lead?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude: is this a lead?": {
+      "main": [
+        [
+          {
+            "node": "Parse answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse answer": {
+      "main": [
+        [
+          {
+            "node": "Build row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build row": {
+      "main": [
+        [
+          {
+            "node": "Worth a reply?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Worth a reply?": {
+      "main": [
+        [
+          {
+            "node": "Sheet: Reddit leads",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Sheet: Reddit leads": {
+      "main": [
+        [
+          {
+            "node": "Slack: someone needs help",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
