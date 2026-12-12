@@ -1,37 +1,39 @@
-# Inbound reply triage (n8n template)
+# 📥 Reply triage + drafted answers
 
-Stop digging through outreach replies. Every reply is labelled (interested, not now, referral, not interested, out of office, unsubscribe, needs review), logged to Google Sheets, and **interested replies and referrals ping Slack** so a rep answers while the lead is warm.
+Replies to your outreach get sorted, logged, and the good ones get a drafted answer waiting in Gmail. You open it, tweak a word, hit send.
 
-Built by [Mohsin Jawad](https://github.com/mohsinjawad-gtm), GTM automation engineer and former Senior SDR / Sales Manager.
+By [Mohsin Jawad](https://github.com/mohsinjawad-gtm) · n8n template · free
 
-## What it does
+## What happens to each reply
 
-```
-Gmail (label: outreach-replies, every 5 min) → Normalize → Claude (classify) → Parse → Build row
-    ├─ Sheet: Reply log (every reply)
-    └─ IF urgent → Slack #hot-replies
-```
-
-| Label | What happens |
+| Label | What you get |
 |---|---|
-| `interested`, `referral` | Logged + Slack alert with summary and suggested next step |
-| `not_now` | Logged with the date they mentioned, for a follow-up task |
-| `out_of_office` | Logged with return date |
-| `unsubscribe` | Logged with `REMOVE FROM ALL SEQUENCES` in `compliance_flag` |
-| `not_interested`, `needs_review` | Logged for a human |
+| `interested` | Slack ping + a drafted reply with your booking link, saved in Gmail |
+| `referral` | Slack ping + a draft thanking them and asking for the intro |
+| `not_now` | A draft confirming when to follow up, plus the date in your log |
+| `out_of_office` | Logged with their return date |
+| `unsubscribe` | Logged and flagged `REMOVE FROM ALL SEQUENCES`. Never drafted |
+| `not_interested`, `needs_review` | Logged for you to look at |
 
-## Setup
+## How it works
 
-1. In Gmail, create a filter that applies the label `outreach-replies` to replies from your sequences.
+```
+Gmail (label: outreach-replies, every 5 min) → Claude labels it + drafts an answer
+    ├─ Google Sheet: every reply
+    ├─ Gmail: saves a draft (never sends)
+    └─ Slack: heads-up for interested + referrals
+```
+
+## Set it up (about 10 min)
+
+1. In Gmail, make a filter that adds the label `outreach-replies` to replies from your campaigns.
 2. Import `workflow.json` into n8n.
-3. Credentials: **Gmail** (OAuth2), **Anthropic** (Header Auth, name `x-api-key`), **Google Sheets**, **Slack**.
-4. Create a sheet with a tab `Reply log`, and a Slack channel `#hot-replies` (or change it in the Slack node).
-5. Activate.
+3. Credentials: **Gmail**, **Anthropic** (Header Auth, name `x-api-key`), **Google Sheets**, **Slack**.
+4. Make a sheet with a `Reply log` tab and a Slack channel `#hot-replies` (or rename it in the node).
+5. Edit **Config**: what you sell, your booking link, your name. Then activate.
 
-## Design choices
+## Why it's built like this
 
-- **No auto-replies.** Classification is right most of the time, and "most" isn't good enough for a prospect's inbox. A human replies.
-- **Unsubscribe wins.** If any sentence asks to stop contact, the label is `unsubscribe`, even when the rest sounds positive. Honour these in your sequencer right away. In many countries that's a legal requirement.
-- **Cheap model.** Classification uses Claude Haiku by default. Change `model` in Config if you prefer.
-
-MIT licensed.
+- **Drafts, never sends.** The AI is right most of the time. "Most" isn't good enough for a prospect's inbox.
+- **Unsubscribe always wins.** "Sounds cool, but take me off your list" counts as unsubscribe. Honour it in your sequencer right away. In a lot of places that's the law.
+- **Cheap.** Uses Claude Haiku by default. Switch `model` in Config if you want.
