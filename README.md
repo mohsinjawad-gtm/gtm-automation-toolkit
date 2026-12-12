@@ -2,64 +2,78 @@
 
 # 🎁 GTM Automation Toolkit
 
-**Free, import-ready n8n workflows and sales research prompts for B2B outbound teams.**
+**Free n8n workflows that do the boring parts of outbound for you.**
 
-Scrape → enrich → research → score → route, with a human approving every send.
+Find leads, prep for calls, catch buying signals, sort replies. You stay in charge of every message that goes out.
 
-<a href="https://github.com/mohsinjawad-gtm"><img src="https://img.shields.io/badge/by-Mohsin%20Jawad-4F46E5?style=for-the-badge" alt="by Mohsin Jawad"/></a>
-<img src="https://img.shields.io/badge/n8n-templates-EA4B71?style=for-the-badge&logo=n8n&logoColor=white" alt="n8n templates"/>
-<img src="https://img.shields.io/badge/license-MIT-22C55E?style=for-the-badge" alt="MIT license"/>
+<a href="https://github.com/mohsinjawad-gtm"><img src="https://img.shields.io/badge/made%20by-Mohsin%20Jawad-4F46E5?style=for-the-badge" alt="made by Mohsin Jawad"/></a>
+<img src="https://img.shields.io/badge/n8n-5%20templates-EA4B71?style=for-the-badge&logo=n8n&logoColor=white" alt="5 n8n templates"/>
+<img src="https://img.shields.io/badge/Make-coming%20soon-6D00CC?style=for-the-badge&logo=make&logoColor=white" alt="Make versions coming soon"/>
+<img src="https://img.shields.io/badge/price-free-22C55E?style=for-the-badge" alt="free"/>
 
 </div>
 
 ---
 
-## What's inside
+## Why this exists
 
-| | Resource | What you get | Tools |
+I've worked as a Senior SDR and a Sales Manager. Most of my week went to stuff that wasn't selling: digging through websites, checking who's hiring, prepping for calls, sorting replies.
+
+And the timing matters more than the copy. A reply to "you just posted 3 SDR roles" lands. The same email two weeks later doesn't.
+
+So I built the workflows I wish I'd had. They're free. Take them.
+
+## Pick your workflow
+
+| | Workflow | What it does for you | Runs |
 |---|---|---|---|
-| 🗺️ | **[Google Maps → AI-scored lead list](n8n/01-google-maps-lead-scoring)** | Local businesses ranked by ICP fit, with quoted evidence and a drafted first line, in a review sheet | n8n · Apify · Claude · Sheets |
-| 📄 | **[Website → cited account brief](n8n/02-website-account-brief)** | A form your reps use to get a pre-call brief where every fact cites its source page | n8n · Apify · Claude · Sheets |
-| 📥 | **[Inbound reply triage](n8n/03-reply-triage)** | Replies labelled and logged, with Slack alerts for interested leads and unsubscribes flagged | n8n · Gmail · Claude · Slack |
-| 🧠 | **[Sales research prompt library](prompts)** | 6 copy-paste prompts for ICP scoring, first lines, briefs, reply triage, follow-ups and objections | Any LLM |
+| 🗺️ | **[Google Maps → ready-to-call leads](n8n/01-google-maps-lead-scoring)** | Pulls local businesses, reads their sites, grabs emails, scores fit, writes a first line | When you click run |
+| 📅 | **[Auto meeting-prep brief](n8n/02-website-account-brief)** | 1 hour before any call with an outside company, a cited brief lands in your Slack DMs | Every 15 min |
+| 📥 | **[Reply triage + drafted answers](n8n/03-reply-triage)** | Labels every reply, pings you about hot ones, and drafts your answer in Gmail | Every 5 min |
+| 🧲 | **[Hiring-signal radar](n8n/04-hiring-signal-radar)** | Finds companies posting several roles you care about and tells you who to email and why | Weekday mornings |
+| 👂 | **[Reddit intent radar](n8n/05-reddit-intent-radar)** | Catches people asking for a tool or venting about a competitor, with a helpful reply idea | Every 3 hours |
+| 🧠 | **[Prompt library](prompts)** | Copy-paste prompts for research, first lines, follow-ups and objections | Anytime |
+| 📶 | **[Signal cheat sheet](playbooks/signal-cheatsheet.md)** | Which signal → who to email → how long you've got → what to say | Anytime |
 
-## Quick start
+**Not sure where to start?** Do the meeting-prep brief. Takes 10 minutes to set up and you'll feel it on your next call.
 
-1. Download a `workflow.json` from one of the folders above.
-2. In n8n, choose **Workflows → Import from file**.
-3. Follow that template's README to add credentials. **No API keys are included in any file.**
-4. Run on 5 records first, check the output, then scale.
+## How to use one
 
-> **Status: v0.1.** Every template is checked against n8n's own node definitions (node types, versions, parameters) and its JavaScript is unit-tested. Found an edge case in a live run? Open an issue and it'll be fixed.
+1. Download the `workflow.json` from the folder.
+2. In n8n: **Workflows → Import from file**.
+3. Open the yellow **Read me first** note on the canvas and follow it. It's usually 3-4 credentials and a Config node.
+4. Test on a tiny batch (5 records). Look at the output. Then turn it on.
 
-## Principles
+No API keys live in these files. You add your own.
 
-- **Human in the loop.** These workflows prepare work for a rep. None of them send messages to prospects.
-- **Evidence over vibes.** AI output must quote or cite its source, so wrong answers show up as gaps, not as confident claims.
-- **Fail visibly.** Thin data and unparseable model output are flagged in a `needs_human_check` column, not hidden.
-- **Cheap by default.** Dedupe before paid steps, batch API calls, and use the smallest model that does the job.
+## The rules every workflow follows
+
+- **Nothing gets sent for you.** These prep the work. You hit send.
+- **AI has to show its work.** Every fact comes with a quote or a source, so made-up stuff is easy to spot.
+- **Problems get flagged, not hidden.** If a website was empty or the AI answer broke, there's a column telling you.
+- **Cheap to run.** Dedupe before paid steps, small models where they're enough, batched calls.
 
 ## FAQ
 
 **Who made this?**
-[Mohsin Jawad](https://github.com/mohsinjawad-gtm), a GTM automation engineer who has worked as a Senior SDR and Sales Manager. He builds outbound systems with n8n, Make, Clay, Apify and Claude.
+[Mohsin Jawad](https://github.com/mohsinjawad-gtm). GTM automation engineer, ex Senior SDR and Sales Manager. I build outbound systems with n8n, Make, Clay, Apify and Claude.
 
 **Is it really free?**
-Yes, MIT licensed. You pay only for the tools you connect (Apify, Anthropic and so on), on their own pricing.
+Yep, MIT license. You only pay for the tools you plug in (Apify, Anthropic, and so on).
 
-**Can I use Make instead of n8n?**
-The logic carries over directly. Make versions are planned. ⭐ the repo to get notified.
+**Make versions?**
+On the way. ⭐ the repo and you'll see them land.
 
-**Do these work with OpenAI instead of Claude?**
-Yes. Change the HTTP node URL, auth header and response parsing. The prompts work with any capable model.
+**Can I use OpenAI instead of Claude?**
+Sure. Swap the URL, the auth header and the line that reads the response. The prompts work with any good model.
 
-**Want this built for your team?**
-Reach out on [LinkedIn](https://www.linkedin.com/in/mohsinjawad/) or at mohsin.salespro@gmail.com.
+**Want this set up for your team?**
+Ping me on [LinkedIn](https://www.linkedin.com/in/mohsinjawad/) or mohsin.salespro@gmail.com.
 
----
+> **Status: v0.2.** Every node, setting and credential type is checked against n8n's own node definitions, and every code step is unit-tested. Hit a snag in a live run? Open an issue and I'll fix it.
 
 <div align="center">
 
-If this saved you time, a ⭐ helps other GTM folks find it.
+If this saved you an afternoon, a ⭐ helps the next person find it.
 
 </div>
