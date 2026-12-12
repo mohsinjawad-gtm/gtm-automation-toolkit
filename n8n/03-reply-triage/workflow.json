@@ -1,0 +1,349 @@
+{
+  "name": "Inbound reply triage (Mohsin Jawad)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Inbound reply triage\nBy **Mohsin Jawad** · github.com/mohsinjawad-gtm\n\nWatches a Gmail label (e.g. `outreach-replies`), has Claude label each reply, logs every reply to Sheets and pings Slack only for interested replies and referrals. Unsubscribes are always flagged. Nothing is auto-replied.",
+        "height": 300,
+        "width": 460,
+        "color": 6
+      },
+      "id": "4ae3d820-782b-59dd-8988-963dfbb18bf9",
+      "name": "About this template",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "label:outreach-replies"
+        },
+        "options": {}
+      },
+      "id": "662ddda6-8061-51e0-a1d1-639186f8b0f2",
+      "name": "Gmail: new reply",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "512cbf22-a9a7-57ba-a2cd-5201a5ef03b3",
+              "name": "model",
+              "value": "claude-haiku-5-5",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cb3f5ed6-eee7-5ec7-81f6-a4ddacf2278c",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Gmail's simplified output uses capitalised keys; handle both shapes.\nconst m = $('Gmail: new reply').item.json;\nreturn { json: {\n  message_id: m.id || '',\n  thread_id: m.threadId || '',\n  from: m.From || m.from?.text || m.from || '',\n  subject: m.Subject || m.subject || '',\n  body: (m.text || m.snippet || '').slice(0, 4000),\n}};"
+      },
+      "id": "e6a75ac1-19b1-51ec-991c-06f53bd570d7",
+      "name": "Normalize email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Config').first().json.model, max_tokens: 300, messages: [{ role: 'user', content: `Classify this reply to a B2B cold outreach email.\\n\\nFrom: ${$json.from}\\nSubject: ${$json.subject}\\n\\n<<<\\n${$json.body}\\n>>>\\n\\nLabels (pick one):\\n- interested: wants to talk, asks for info, pricing or a time\\n- not_now: open but timing is wrong; capture any date they mention\\n- referral: points to someone else; capture that person\\n- not_interested: clear no\\n- out_of_office: auto-reply; capture the return date\\n- unsubscribe: asks to stop, remove, or not be contacted\\n- needs_review: anything ambiguous, angry, or legal\\n\\nIf any sentence asks to stop contact, the label MUST be unsubscribe, even if other parts sound positive.\\n\\nReturn ONLY JSON: {\"label\": string, \"confidence\": 0-1, \"summary\": string (max 20 words), \"next_step\": string, \"referral_contact\": string, \"return_date\": string}` }] }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 2000
+            }
+          }
+        }
+      },
+      "id": "fd89952a-ceb2-53e0-be3d-5abc0cdfca8f",
+      "name": "Claude: classify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Anthropic API key (x-api-key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Pull the model's JSON answer out of the Anthropic response.\nconst text = ($json.content || []).map(b => b.text || '').join('').trim();\nlet parsed;\ntry {\n  const start = text.indexOf('{');\n  const end = text.lastIndexOf('}');\n  parsed = JSON.parse(text.slice(start, end + 1));\n} catch (e) {\n  parsed = { parse_error: true, raw: text.slice(0, 500) };\n}\nreturn { json: parsed };"
+      },
+      "id": "36fa0340-0405-56bf-a908-0265e52f594c",
+      "name": "Parse answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Merge the email with the classification. Unsubscribe requests are always flagged.\nconst mail = $('Normalize email').item.json;\nconst r = $json;\nconst label = r.label || 'needs_review';\nreturn { json: {\n  received_at: new Date().toISOString(),\n  from: mail.from,\n  subject: mail.subject,\n  label,\n  confidence: r.confidence ?? '',\n  summary: r.summary || '',\n  next_step: r.next_step || '',\n  referral_contact: r.referral_contact || '',\n  return_date: r.return_date || '',\n  urgent: ['interested', 'referral'].includes(label) ? 'yes' : 'no',\n  compliance_flag: label === 'unsubscribe' ? 'REMOVE FROM ALL SEQUENCES' : '',\n  thread_id: mail.thread_id,\n}};"
+      },
+      "id": "c5d710a6-338c-52ae-b77e-ff1b64b0d5e5",
+      "name": "Build row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Reply log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "b3564568-fc30-5b62-8e5f-7741400d03b1",
+      "name": "Sheet: Reply log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1320,
+        -100
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c1b6a5a0-0000-4000-8000-000000000003",
+              "leftValue": "={{ $json.urgent }}",
+              "rightValue": "yes",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1b749903-e2f6-57a8-8697-e28576818dd9",
+      "name": "Urgent?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#hot-replies"
+        },
+        "text": "=:fire: *{{ $json.label }}* from {{ $json.from }}\n>{{ $json.summary }}\nNext step: {{ $json.next_step }}",
+        "otherOptions": {}
+      },
+      "id": "a769070c-90f2-53fe-a7b0-32fa60ce05ef",
+      "name": "Slack: alert rep",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        100
+      ],
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "",
+          "name": "Slack account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Gmail: new reply": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Normalize email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize email": {
+      "main": [
+        [
+          {
+            "node": "Claude: classify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude: classify": {
+      "main": [
+        [
+          {
+            "node": "Parse answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse answer": {
+      "main": [
+        [
+          {
+            "node": "Build row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build row": {
+      "main": [
+        [
+          {
+            "node": "Sheet: Reply log",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Urgent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Urgent?": {
+      "main": [
+        [
+          {
+            "node": "Slack: alert rep",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
