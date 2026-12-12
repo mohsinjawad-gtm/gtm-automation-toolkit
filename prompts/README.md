@@ -1,160 +1,156 @@
-# Sales research prompt library
+# 🧠 Sales research prompt library
 
-Copy-paste prompts for the research and writing work around outbound. Each one comes from SDR and sales-management experience: what a rep needs before a first touch, and what makes a manager trust the output.
+Prompts I actually use for the research and writing around outbound. Copy, paste, swap the `{{brackets}}`. Works with Claude, ChatGPT, whatever you've got.
 
-Works with Claude, ChatGPT or any capable LLM. Replace everything in `{{double braces}}`.
-
-By [Mohsin Jawad](https://github.com/mohsinjawad-gtm), GTM automation engineer and former Senior SDR / Sales Manager.
+By [Mohsin Jawad](https://github.com/mohsinjawad-gtm) · ex Senior SDR & Sales Manager · free
 
 ---
 
-## The 4 rules behind every prompt
+## 4 rules that make any prompt better
 
-1. **Give it the source text.** Don't ask a model what it "knows" about a company. Paste the website, the job post or the transcript.
-2. **Demand evidence.** Make it quote or cite the source for each claim. That turns hallucinations into visible gaps.
-3. **Give it a way out.** "If the text doesn't say, return an empty field" stops it from filling silence with guesses.
-4. **Ask for JSON when a machine reads the answer**, and prose when a human does.
+1. **Paste the source.** Don't ask the AI what it "knows" about a company. Give it the website, the job post, the transcript.
+2. **Make it show proof.** Ask for a quote or a source for every claim. Made-up stuff becomes easy to spot.
+3. **Give it an out.** "If it's not in the text, leave it empty" stops it from guessing.
+4. **JSON for machines, plain text for humans.**
 
 ---
 
-## 1. ICP fit score with evidence
+## 1. Is this account a fit? (with proof)
 
-**Use when:** ranking a list of accounts before anyone spends time on them.
+Use it to rank a list before anyone wastes time on it.
 
 ```text
-You are a B2B sales researcher. Score how well this company fits our ideal customer profile.
+You're a B2B sales researcher. Score how well this company fits our ideal customer.
 
-ICP: {{one paragraph: industry, size, model, must-haves, deal-breakers}}
+Our ICP: {{industry, size, business model, must-haves, deal-breakers}}
 
-Company source text:
+Company info:
 <<<
-{{website text, LinkedIn About, or job post}}
+{{website text, LinkedIn About, or a job post}}
 >>>
 
 Rules:
-- Use only facts in the source text. Never invent.
-- For each reason, include a short exact quote from the source.
-- If a deal-breaker is present, score below 30 and say which one.
-- If the text is too thin to judge, score below 40 and say "insufficient data".
+- Only use facts from the text above. Never make anything up.
+- Every reason needs a short exact quote from the text.
+- Deal-breaker present? Score under 30 and say which one.
+- Not enough info? Score under 40 and say "not enough info".
 
-Return JSON only:
+Reply with JSON only:
 {"fit_score": 0-100, "reasons": [{"reason": "", "quote": ""}], "deal_breakers": [], "missing_info": []}
 ```
 
-**Good output:** `"reason": "Sells to multi-location clinics", "quote": "trusted by 40+ clinic groups"`
-**Bad output (what the rules prevent):** `"reason": "Likely growing fast"` with no quote. That's a guess dressed up as research.
+✅ Good: `"reason": "Sells to multi-location clinics", "quote": "trusted by 40+ clinic groups"`
+❌ Bad: `"reason": "Seems to be growing fast"`, with no quote. That's a guess pretending to be research.
 
 ---
 
-## 2. Signal-based first line
+## 2. First line from a real signal
 
-**Use when:** you have one real trigger (hiring, launch, expansion) and want an opener that doesn't sound automated.
+For when you've got one real reason to reach out today.
 
 ```text
-Write 3 options for the first line of a cold email to {{role}} at {{company}}.
+Write 3 first lines for a cold email to {{role}} at {{company}}.
 
-The trigger: {{exact signal, e.g. "posted 3 SDR roles in Austin last week"}}
+The signal: {{exactly what happened, e.g. "posted 3 SDR roles in Austin last week"}}
 What we sell, in one sentence: {{offer}}
 
 Rules:
 - One sentence each, under 22 words.
-- Reference the trigger specifically. No compliments, no "I noticed", no "hope you're well".
-- Don't pitch in the first line. Connect the trigger to a likely consequence.
-- If the trigger doesn't plausibly connect to our offer, say so instead of forcing it.
+- Mention the signal specifically. No compliments, no "I noticed", no "hope you're well".
+- Don't pitch. Connect the signal to what it probably means for them.
+- If the signal doesn't really connect to what we sell, tell me instead of forcing it.
 ```
 
-**Good:** *"Three SDR roles opening in Austin usually means a ramp plan is being written right now."*
-**Bad:** *"I noticed your amazing growth and wanted to reach out!"* This works for any company, so it says nothing about this one.
+✅ Good: *"Three SDR roles opening in Austin usually means someone's writing a ramp plan right now."*
+❌ Bad: *"I noticed your amazing growth and wanted to reach out!"* You could send that to anyone, so it says nothing.
 
 ---
 
-## 3. Pre-call account brief (cited)
+## 3. 5-minute pre-call brief
 
-**Use when:** a meeting is booked and the AE has 5 minutes to prepare.
+A meeting is booked and you've got 5 minutes.
 
 ```text
-Prepare a pre-call brief for a seller of {{your product}} meeting {{name, title}} at {{company}}.
+Make a pre-call brief for someone selling {{your product}}, meeting {{name, title}} at {{company}}.
 
-Sources (numbered):
+Sources:
 [1] {{url}}: {{text}}
 [2] {{url}}: {{text}}
 
-Sections: Snapshot · Signals · Likely priorities for this buyer · 3 discovery questions · Risks
-Rules: every factual bullet ends with its source number like [2]. Label guesses with "Inference:". Max 200 words.
+Sections: What they do · Worth mentioning · What they probably care about · 3 questions to ask · Risks
+Rules: every fact ends with its source like [2]. Guesses start with "Guess:". Max 200 words.
 ```
 
-**Why numbered sources:** a rep can check any line in seconds, and a manager can spot-check a brief without redoing the research.
+Why numbered sources? You can check any line in seconds, and so can your manager.
+Want this to just show up in Slack before every call? → [Meeting-prep brief workflow](../n8n/02-website-account-brief)
 
 ---
 
-## 4. Reply classifier
+## 4. Sort a reply
 
-**Use when:** replies from sequences pile up, and interested leads go cold while they wait.
+Replies piling up while hot leads cool off.
 
 ```text
-Classify this reply to a cold email. Pick one label:
+Label this reply to a cold email. Pick one:
 interested | not_now | referral | not_interested | out_of_office | unsubscribe | needs_review
 
 Reply:
 <<<
-{{email body}}
+{{email}}
 >>>
 
-If any sentence asks to stop contact, the label is unsubscribe, regardless of the rest.
-Return JSON: {"label": "", "confidence": 0-1, "summary": "max 20 words", "next_step": "", "referral_contact": "", "return_date": ""}
+If ANY sentence asks to stop contact, it's unsubscribe, no matter what else it says.
+Reply with JSON: {"label": "", "confidence": 0-1, "summary": "max 20 words", "next_step": "", "referral_contact": "", "follow_up_date": ""}
 ```
 
-**Edge case this handles:** *"Interesting, but please take me off your list."* → `unsubscribe`. A naive classifier calls that interested.
+The tricky one it catches: *"Interesting, but please take me off your list."* → `unsubscribe`. A lazy classifier calls that interested.
 
 ---
 
-## 5. Call transcript → follow-up email
+## 5. Call notes → follow-up email
 
-**Use when:** turning a discovery call into a follow-up the same day.
+Turn a discovery call into a follow-up the same day.
 
 ```text
-From this call transcript, write the follow-up email from {{rep name}} to {{prospect name}}.
+From this call transcript, write the follow-up email from {{rep}} to {{prospect}}.
 
-Transcript:
 <<<
 {{transcript}}
 >>>
 
 Structure:
-1. One line thanking them, referencing one specific thing they said (quote it).
-2. Their 2-3 priorities in their own words.
-3. Agreed next step with date/time. If none was agreed, propose one, clearly marked as a proposal.
-4. Any open questions they asked that we owe answers to.
+1. One line thanking them that mentions something specific they said (quote it).
+2. Their 2-3 priorities, in their words.
+3. The next step we agreed on, with date/time. If we didn't agree one, suggest one and say it's a suggestion.
+4. Any questions they asked that we still owe answers to.
 
-Rules: under 150 words. No new claims about our product that weren't said on the call. Plain text, no bullet emojis.
+Rules: under 150 words. Don't promise anything about the product that wasn't said on the call. Plain text.
 ```
 
-**Manager tip:** the "no new claims" rule matters most. Follow-ups that promise features nobody discussed create problems at renewal.
+Manager tip: the "don't promise anything" rule matters most. Follow-ups that promise features nobody discussed come back to bite you at renewal.
 
 ---
 
-## 6. Objection → talk track
+## 6. Objection → what to say
 
-**Use when:** coaching SDRs on the objections they hear most.
+For coaching your team on the objections they hear every day.
 
 ```text
 Our product: {{one sentence}}
-Objection heard: "{{exact words the prospect used}}"
-Context: {{persona, stage}}
+What the prospect said: "{{their exact words}}"
+Context: {{who they are, what stage}}
 
 Give me:
-1. What the prospect probably means (2 possible readings).
-2. A one-line acknowledgement that doesn't argue.
-3. One question that tells me which reading is true.
-4. A short response for each reading.
+1. Two things they might really mean.
+2. A one-line response that doesn't argue.
+3. One question that tells me which one it is.
+4. A short answer for each.
 
-Keep it conversational, as if said on a phone call. No "I understand your concern".
+Make it sound like a phone call, not a script. No "I understand your concern".
 ```
 
 ---
 
-## Using these in automation
+Prompts 1, 3 and 4 are already built into the [n8n workflows](../n8n) here, with parsing and safety checks. See also the **[signal cheat sheet](../playbooks/signal-cheatsheet.md)**.
 
-Prompts 1, 3 and 4 are already wired into the [n8n templates](../n8n) in this repo, with parsing, batching and human-review flags.
-
-*Found one useful? A ⭐ on the repo helps other GTM folks find it.*
+*Found one useful? A ⭐ helps others find it.*
