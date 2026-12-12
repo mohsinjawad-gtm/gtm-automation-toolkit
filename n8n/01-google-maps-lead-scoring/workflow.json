@@ -1,26 +1,26 @@
 {
-  "name": "Google Maps → AI-scored lead list (Mohsin Jawad)",
+  "name": "Google Maps → ready-to-call lead list (Mohsin Jawad)",
   "nodes": [
     {
       "parameters": {
-        "content": "## Google Maps → AI-scored lead list\nBy **Mohsin Jawad** · github.com/mohsinjawad-gtm\n\n1. Set your search, location and ICP in **Config**\n2. Add credentials: Apify (Query Auth, name `token`), Anthropic (Header Auth, name `x-api-key`), Google Sheets\n3. Paste your sheet URL into both Sheet nodes (tabs: `Review queue`, `Nurture`)\n\nNothing is sent to prospects. A person reviews every row.",
-        "height": 320,
-        "width": 460,
+        "content": "## 🗺️ Google Maps → ready-to-call lead list\nby **Mohsin Jawad** · github.com/mohsinjawad-gtm\n\n1. Change the search, city and ICP in **Config**\n2. Add 3 credentials: Apify (Query Auth, name `token`), Anthropic (Header Auth, name `x-api-key`), Google Sheets\n3. Paste your sheet URL into both Sheet nodes (tabs: `Hot`, `Maybe later`)\n4. Start with maxPlaces = 5\n\nNothing gets sent to anyone. You review the sheet.",
+        "height": 340,
+        "width": 480,
         "color": 6
       },
-      "id": "4ae3d820-782b-59dd-8988-963dfbb18bf9",
-      "name": "About this template",
+      "id": "aa665e61-8cbd-5e63-947e-a15b1075f312",
+      "name": "Read me first",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -60,
-        -360
+        -80,
+        -420
       ]
     },
     {
       "parameters": {},
-      "id": "5360b996-8c85-5ea0-8590-5400fe9b8a64",
-      "name": "Run manually",
+      "id": "ab7613ee-65d9-52ef-99a9-65cd63c3c9bc",
+      "name": "Run it",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
       "position": [
@@ -33,37 +33,37 @@
         "assignments": {
           "assignments": [
             {
-              "id": "7ded50fb-479a-586d-a236-6a481c4d3008",
+              "id": "eaf22ec4-8e75-5571-87e6-dc3c3a8d7b3f",
               "name": "search",
               "value": "dental clinic",
               "type": "string"
             },
             {
-              "id": "dd04002f-a32d-5208-8247-d5fc969a8105",
+              "id": "9a36845c-6ebb-506a-80db-fe39e3b7235a",
               "name": "location",
               "value": "Austin, Texas, USA",
               "type": "string"
             },
             {
-              "id": "5c8de7bb-89d6-52b3-9f87-213e19992de1",
+              "id": "fbbaa03e-da19-5fb0-87d6-7533810829e1",
               "name": "maxPlaces",
               "value": 30,
               "type": "number"
             },
             {
-              "id": "04e41169-0d34-5ca2-bb2c-abf5f8db68ae",
+              "id": "c83b71be-4b88-5f71-9c66-5869adbcf0cc",
               "name": "icp",
-              "value": "Independent dental clinics with 2+ dentists that offer cosmetic or implant services and take online bookings.",
+              "value": "Independent dental clinics with 2+ dentists that offer cosmetic or implant work and take online bookings.",
               "type": "string"
             },
             {
-              "id": "512cbf22-a9a7-57ba-a2cd-5201a5ef03b3",
+              "id": "8e3700d0-9206-52ce-a847-fbe6679962c4",
               "name": "model",
               "value": "claude-sonnet-5-5",
               "type": "string"
             },
             {
-              "id": "476a60ca-ec38-5485-b829-8d87c124d5e6",
+              "id": "e536b7eb-138a-51c7-96d6-61be1b867783",
               "name": "minScore",
               "value": 70,
               "type": "number"
@@ -111,7 +111,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Keep places that have a website, dedupe by domain, flatten the fields we need.\nconst seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const p = item.json;\n  if (!p.website) continue;\n  let domain;\n  try { domain = new URL(p.website).hostname.replace(/^www\\./, ''); } catch { continue; }\n  if (seen.has(domain)) continue;\n  seen.add(domain);\n  out.push({ json: {\n    company: p.title || '',\n    website: p.website,\n    domain,\n    category: p.categoryName || '',\n    address: p.address || '',\n    phone: p.phone || '',\n    rating: p.totalScore ?? '',\n    reviews: p.reviewsCount ?? '',\n    maps_url: p.url || '',\n  }});\n}\nreturn out;"
+        "jsCode": "// Keep places with a website, drop duplicates (same domain), keep the useful fields.\nconst seen = new Set();\nconst out = [];\nfor (const { json: p } of $input.all()) {\n  if (!p.website) continue;\n  let domain;\n  try { domain = new URL(p.website).hostname.replace(/^www\\./, ''); } catch { continue; }\n  if (seen.has(domain)) continue;\n  seen.add(domain);\n  out.push({ json: {\n    company: p.title || '', website: p.website, domain,\n    category: p.categoryName || '', address: p.address || '', phone: p.phone || '',\n    rating: p.totalScore ?? '', reviews: p.reviewsCount ?? '', maps_url: p.url || '',\n  }});\n}\nreturn out;"
       },
       "id": "923cf248-0c6e-503b-97f5-ff9d6da66a96",
       "name": "Clean leads",
@@ -138,6 +138,15 @@
               "maxRedirects": 5
             }
           }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (compatible; lead-research/1.0)"
+            }
+          ]
         }
       },
       "id": "48fedd7a-7da4-522d-a6fa-e7bf43c033c8",
@@ -153,10 +162,10 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Strip the homepage HTML down to readable text and merge it with the lead.\nconst lead = $('Clean leads').item.json;\nconst html = typeof $json.data === 'string' ? $json.data : '';\nconst text = html\n  .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n  .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/&nbsp;|&amp;|&quot;|&#39;/g, ' ')\n  .replace(/\\s+/g, ' ')\n  .trim()\n  .slice(0, 6000);\nreturn { json: { ...lead, site_text: text, site_ok: text.length > 200 } };"
+        "jsCode": "function toText(html) {\n  return (typeof html === 'string' ? html : '')\n    .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n    .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/&nbsp;|&amp;|&quot;|&#39;/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n}\n\n// Read the homepage like a rep would: emails, booking tools, chat widgets, socials.\nconst lead = $('Clean leads').item.json;\nconst html = typeof $json.data === 'string' ? $json.data : '';\nconst text = toText(html).slice(0, 6000);\n\nconst emails = [...new Set((html.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi) || [])\n  .map(e => e.toLowerCase())\n  .filter(e => !/\\.(png|jpe?g|gif|svg|webp)$/.test(e) && !/(sentry|wixpress|example|domain)\\./.test(e)))].slice(0, 3);\n\nconst has = re => re.test(html);\nconst booking = ['calendly', 'acuityscheduling', 'zocdoc', 'booksy', 'fresha', 'vagaro', 'squareup.com/appointments', 'opentable', 'mindbody']\n  .filter(t => html.toLowerCase().includes(t));\nconst chat = ['intercom', 'drift', 'tawk.to', 'crisp.chat', 'livechat', 'hubspot.com/conversations', 'tidio']\n  .filter(t => html.toLowerCase().includes(t));\n\nreturn { json: {\n  ...lead,\n  emails_found: emails.join(', '),\n  online_booking: booking.length ? booking.join(', ') : 'none spotted',\n  chat_widget: chat.length ? chat.join(', ') : 'none spotted',\n  has_instagram: has(/instagram\\.com\\//i) ? 'yes' : 'no',\n  has_facebook: has(/facebook\\.com\\//i) ? 'yes' : 'no',\n  site_text: text,\n  site_ok: text.length > 200,\n}};"
       },
-      "id": "7549dded-74ea-5c21-8a38-2e58fdb7bedb",
-      "name": "Website text",
+      "id": "718ce03f-f689-5185-84c3-94b42c8808d1",
+      "name": "Read the website",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -185,7 +194,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: $('Config').first().json.model, max_tokens: 700, messages: [{ role: 'user', content: `You are a B2B sales researcher. Score how well this business fits the ICP and draft one opening line for a rep.\\n\\nICP: ${$('Config').first().json.icp}\\n\\nBusiness: ${$json.company} (${$json.category}), ${$json.address}\\nGoogle rating: ${$json.rating} from ${$json.reviews} reviews\\n\\nWebsite text (may be partial):\\n<<<\\n${$json.site_text}\\n>>>\\n\\nRules:\\n- Use ONLY facts present in the website text or the business details above. Never invent facts.\\n- Every item in evidence must include a short exact quote from the website text.\\n- If the website text is too thin to judge, give a fit_score below 40 and an empty first_line.\\n- first_line: one sentence, under 25 words, specific to this business, no flattery, no questions about pain.\\n\\nReturn ONLY JSON: {\"fit_score\": 0-100, \"reasons\": [string], \"evidence\": [{\"claim\": string, \"quote\": string}], \"first_line\": string}` }] }) }}",
+        "jsonBody": "={{ JSON.stringify({ model: $('Config').first().json.model, max_tokens: 700, messages: [{ role: 'user', content: `You're helping a sales rep decide who to contact. Score this local business against the ICP and write one opening line.\\n\\nICP: ${$('Config').first().json.icp}\\n\\nBusiness: ${$json.company} (${$json.category}), ${$json.address}\\nGoogle: ${$json.rating} stars from ${$json.reviews} reviews\\nOnline booking tool: ${$json.online_booking} | Chat widget: ${$json.chat_widget}\\n\\nHomepage text:\\n<<<\\n${$json.site_text}\\n>>>\\n\\nRules:\\n- Only use facts from the info above. Never make anything up.\\n- Every evidence item needs a short exact quote from the homepage text.\\n- Thin website text = score under 40 and an empty first_line.\\n- first_line: one sentence, under 25 words, sounds like a human, no flattery, no 'I noticed'.\\n\\nReply with ONLY JSON: {\"fit_score\": 0-100, \"reasons\": [string], \"evidence\": [{\"claim\": string, \"quote\": string}], \"first_line\": string}` }] }) }}",
         "options": {
           "batching": {
             "batch": {
@@ -213,7 +222,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Pull the model's JSON answer out of the Anthropic response.\nconst text = ($json.content || []).map(b => b.text || '').join('').trim();\nlet parsed;\ntry {\n  const start = text.indexOf('{');\n  const end = text.lastIndexOf('}');\n  parsed = JSON.parse(text.slice(start, end + 1));\n} catch (e) {\n  parsed = { parse_error: true, raw: text.slice(0, 500) };\n}\nreturn { json: parsed };"
+        "jsCode": "// Grab the JSON out of Claude's reply. If it's broken, flag it instead of crashing.\nconst text = ($json.content || []).map(b => b.text || '').join('').trim();\ntry {\n  return { json: JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) };\n} catch (e) {\n  return { json: { parse_error: true, raw: text.slice(0, 500) } };\n}"
       },
       "id": "36fa0340-0405-56bf-a908-0265e52f594c",
       "name": "Parse answer",
@@ -227,7 +236,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Combine the lead with Claude's verdict into one flat row for the sheet.\nconst lead = $('Website text').item.json;\nconst r = $json;\nreturn { json: {\n  company: lead.company,\n  website: lead.website,\n  category: lead.category,\n  address: lead.address,\n  phone: lead.phone,\n  rating: lead.rating,\n  reviews: lead.reviews,\n  fit_score: Number(r.fit_score ?? 0),\n  reasons: (r.reasons || []).join(' | '),\n  evidence: (r.evidence || []).map(e => `${e.claim} [${e.quote}]`).join(' | '),\n  first_line: r.first_line || '',\n  needs_human_check: r.parse_error ? 'yes: could not parse model output' : (lead.site_ok ? 'no' : 'yes: little website text'),\n  maps_url: lead.maps_url,\n  scored_at: new Date().toISOString(),\n}};"
+        "jsCode": "// One clean row per business for the sheet.\nconst lead = $('Read the website').item.json;\nconst r = $json;\nreturn { json: {\n  fit_score: Number(r.fit_score ?? 0),\n  company: lead.company, website: lead.website, category: lead.category,\n  emails_found: lead.emails_found, phone: lead.phone, address: lead.address,\n  rating: lead.rating, reviews: lead.reviews,\n  online_booking: lead.online_booking, chat_widget: lead.chat_widget,\n  why: (r.reasons || []).join(' | '),\n  proof: (r.evidence || []).map(e => `${e.claim} [\"${e.quote}\"]`).join(' | '),\n  first_line: r.first_line || '',\n  check_this: r.parse_error ? 'AI answer broke, check manually' : (lead.site_ok ? '' : 'website had barely any text'),\n  maps_url: lead.maps_url,\n  found_at: new Date().toISOString(),\n}};"
       },
       "id": "c5d710a6-338c-52ae-b77e-ff1b64b0d5e5",
       "name": "Build row",
@@ -248,7 +257,7 @@
           },
           "conditions": [
             {
-              "id": "c1b6a5a0-0000-4000-8000-000000000001",
+              "id": "1fdfd1d6-b3eb-54cc-b53b-cd061beb287b",
               "leftValue": "={{ $json.fit_score }}",
               "rightValue": "={{ $('Config').first().json.minScore }}",
               "operator": {
@@ -261,8 +270,8 @@
         },
         "options": {}
       },
-      "id": "42c871e1-4d99-58df-92ce-ba4ffdc72a53",
-      "name": "Fit ≥ min score?",
+      "id": "691d3e29-e418-5b3c-ae35-14ec307e7c58",
+      "name": "Good fit?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
@@ -281,7 +290,7 @@
         "sheetName": {
           "__rl": true,
           "mode": "name",
-          "value": "Review queue"
+          "value": "Hot"
         },
         "columns": {
           "mappingMode": "autoMapInputData",
@@ -289,8 +298,8 @@
         },
         "options": {}
       },
-      "id": "ad14ca1d-0b1f-53a2-9046-b0ca9260874e",
-      "name": "Sheet: Review queue",
+      "id": "c947f97a-28b1-51fb-b712-9b0449016c2b",
+      "name": "Sheet: Hot",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
@@ -315,7 +324,7 @@
         "sheetName": {
           "__rl": true,
           "mode": "name",
-          "value": "Nurture"
+          "value": "Maybe later"
         },
         "columns": {
           "mappingMode": "autoMapInputData",
@@ -323,8 +332,8 @@
         },
         "options": {}
       },
-      "id": "b0819a7d-a991-5fa3-aede-d296d3e6eda4",
-      "name": "Sheet: Nurture",
+      "id": "fba92222-34b5-5707-af9e-fca788cd577c",
+      "name": "Sheet: Maybe later",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
@@ -340,7 +349,7 @@
     }
   ],
   "connections": {
-    "Run manually": {
+    "Run it": {
       "main": [
         [
           {
@@ -388,14 +397,14 @@
       "main": [
         [
           {
-            "node": "Website text",
+            "node": "Read the website",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Website text": {
+    "Read the website": {
       "main": [
         [
           {
@@ -432,25 +441,25 @@
       "main": [
         [
           {
-            "node": "Fit ≥ min score?",
+            "node": "Good fit?",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Fit ≥ min score?": {
+    "Good fit?": {
       "main": [
         [
           {
-            "node": "Sheet: Review queue",
+            "node": "Sheet: Hot",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "Sheet: Nurture",
+            "node": "Sheet: Maybe later",
             "type": "main",
             "index": 0
           }
