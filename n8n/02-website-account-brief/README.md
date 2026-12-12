@@ -1,38 +1,51 @@
-# Website → cited account brief (n8n template)
+# 📅 Auto meeting-prep brief in Slack
 
-A rep pastes a company website into a form. A minute later, a pre-call brief lands in Google Sheets: snapshot, buying signals, likely priorities, three discovery questions and an opening line. **Every fact cites the page it came from.**
+You've got a call in 45 minutes and you know nothing about the company. This fixes that without you doing anything.
 
-Built by [Mohsin Jawad](https://github.com/mohsinjawad-gtm), GTM automation engineer and former Senior SDR / Sales Manager.
+Every 15 minutes it checks your calendar. If a meeting with someone **outside your company** starts within the hour, it reads their website and DMs you a short brief in Slack. Every fact has a source.
 
-## What it does
+By [Mohsin Jawad](https://github.com/mohsinjawad-gtm) · n8n template · free
+
+## What lands in your DMs
 
 ```
-Form (website) → Config → Apify Website Content Crawler (up to 6 pages)
-    → Number sources [1]..[n] → Claude (brief with citations) → Count uncited bullets → Sheet
+📅 Demo with Acme · 2:00 PM
+Jane Doe <jane@acme.io>
+
+What they do: Scheduling software for multi-location clinics [1]
+Worth mentioning:
+• Launched a patient app last month [1]
+• "Trusted by 40+ clinic groups" [2]
+Probably cares about:
+• Guess: rolling the app out across all locations
+Ask them:
+• How are you handling the rollout across sites?
+• ...
+Open with: ...
+
+Sources: [1] https://acme.io  [2] https://acme.io/about
 ```
 
-| Output column | Meaning |
-|---|---|
-| `brief` | Markdown brief; factual bullets end with a source like `[2]` |
-| `sources` | The numbered list of pages read |
-| `uncited_bullets` | Bullets with no citation (should be 0) |
-| `needs_human_check` | `yes` if any bullet is uncited or no pages could be read |
+## How it works
 
-## Setup
+```
+Every 15 min → Google Calendar (next 60 min) → keep meetings with outside guests
+    → fetch their homepage + /about → Claude writes a cited brief → Slack DM
+```
+
+It skips internal meetings and Gmail/Outlook addresses, and it remembers what it already briefed, so you get one DM per meeting.
+
+## Set it up (about 10 min)
 
 1. Import `workflow.json` into n8n.
-2. Credentials: **Apify** (Query Auth, name `token`), **Anthropic** (Header Auth, name `x-api-key`), **Google Sheets** (OAuth2).
-3. Create a sheet with a tab named `Account briefs` and paste its URL into the Sheet node.
-4. In **Config**, replace `whatYouSell` with one sentence about your product. The brief is tailored to it.
-5. Activate the workflow and open the form's production URL. Share it with your reps.
+2. Credentials: **Google Calendar**, **Anthropic** (Header Auth, name `x-api-key`), **Slack**.
+3. Edit **Config**:
+   - `yourDomain`: your company's email domain, so your teammates get skipped
+   - `whatYouSell`: one sentence; the brief is written around it
+   - `slackUser`: who gets the DM
+4. Turn it on (activate). The "already briefed" memory only saves on live runs, not manual test runs.
 
-## Why citations matter
+## Good to know
 
-Reps stop trusting AI research the first time it invents a fact on a live call. Numbered sources make every bullet checkable in seconds. The workflow also counts uncited bullets, so you can spot drift without reading every brief.
-
-## Limits
-
-- Sites that render only with JavaScript may return little text with the fast `cheerio` crawler. Switch `crawlerType` to `playwright:firefox` in the Apify node for those (slower and more expensive).
-- The brief covers only what's on the company's own site. Add news or LinkedIn sources if you need more.
-
-MIT licensed.
+- It only reads the homepage and `/about`. Want LinkedIn or news too? Add an Apify step before Claude.
+- If a site has no readable text, the brief says so and just gives you questions to ask. No made-up facts.
