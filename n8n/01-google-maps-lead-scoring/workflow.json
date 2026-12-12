@@ -1,0 +1,469 @@
+{
+  "name": "Google Maps → AI-scored lead list (Mohsin Jawad)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Google Maps → AI-scored lead list\nBy **Mohsin Jawad** · github.com/mohsinjawad-gtm\n\n1. Set your search, location and ICP in **Config**\n2. Add credentials: Apify (Query Auth, name `token`), Anthropic (Header Auth, name `x-api-key`), Google Sheets\n3. Paste your sheet URL into both Sheet nodes (tabs: `Review queue`, `Nurture`)\n\nNothing is sent to prospects. A person reviews every row.",
+        "height": 320,
+        "width": 460,
+        "color": 6
+      },
+      "id": "4ae3d820-782b-59dd-8988-963dfbb18bf9",
+      "name": "About this template",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -360
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "5360b996-8c85-5ea0-8590-5400fe9b8a64",
+      "name": "Run manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7ded50fb-479a-586d-a236-6a481c4d3008",
+              "name": "search",
+              "value": "dental clinic",
+              "type": "string"
+            },
+            {
+              "id": "dd04002f-a32d-5208-8247-d5fc969a8105",
+              "name": "location",
+              "value": "Austin, Texas, USA",
+              "type": "string"
+            },
+            {
+              "id": "5c8de7bb-89d6-52b3-9f87-213e19992de1",
+              "name": "maxPlaces",
+              "value": 30,
+              "type": "number"
+            },
+            {
+              "id": "04e41169-0d34-5ca2-bb2c-abf5f8db68ae",
+              "name": "icp",
+              "value": "Independent dental clinics with 2+ dentists that offer cosmetic or implant services and take online bookings.",
+              "type": "string"
+            },
+            {
+              "id": "512cbf22-a9a7-57ba-a2cd-5201a5ef03b3",
+              "name": "model",
+              "value": "claude-sonnet-5-5",
+              "type": "string"
+            },
+            {
+              "id": "476a60ca-ec38-5485-b829-8d87c124d5e6",
+              "name": "minScore",
+              "value": 70,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cb3f5ed6-eee7-5ec7-81f6-a4ddacf2278c",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/compass~crawler-google-places/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ searchStringsArray: [$json.search], locationQuery: $json.location, maxCrawledPlacesPerSearch: $json.maxPlaces, language: 'en', skipClosedPlaces: true }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "cc070ee4-064e-5767-81af-7fbea72caa20",
+      "name": "Apify: Google Maps",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "",
+          "name": "Apify token (query: token)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Keep places that have a website, dedupe by domain, flatten the fields we need.\nconst seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const p = item.json;\n  if (!p.website) continue;\n  let domain;\n  try { domain = new URL(p.website).hostname.replace(/^www\\./, ''); } catch { continue; }\n  if (seen.has(domain)) continue;\n  seen.add(domain);\n  out.push({ json: {\n    company: p.title || '',\n    website: p.website,\n    domain,\n    category: p.categoryName || '',\n    address: p.address || '',\n    phone: p.phone || '',\n    rating: p.totalScore ?? '',\n    reviews: p.reviewsCount ?? '',\n    maps_url: p.url || '',\n  }});\n}\nreturn out;"
+      },
+      "id": "923cf248-0c6e-503b-97f5-ff9d6da66a96",
+      "name": "Clean leads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.website }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "maxRedirects": 5
+            }
+          }
+        }
+      },
+      "id": "48fedd7a-7da4-522d-a6fa-e7bf43c033c8",
+      "name": "Fetch homepage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Strip the homepage HTML down to readable text and merge it with the lead.\nconst lead = $('Clean leads').item.json;\nconst html = typeof $json.data === 'string' ? $json.data : '';\nconst text = html\n  .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n  .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/&nbsp;|&amp;|&quot;|&#39;/g, ' ')\n  .replace(/\\s+/g, ' ')\n  .trim()\n  .slice(0, 6000);\nreturn { json: { ...lead, site_text: text, site_ok: text.length > 200 } };"
+      },
+      "id": "7549dded-74ea-5c21-8a38-2e58fdb7bedb",
+      "name": "Website text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Config').first().json.model, max_tokens: 700, messages: [{ role: 'user', content: `You are a B2B sales researcher. Score how well this business fits the ICP and draft one opening line for a rep.\\n\\nICP: ${$('Config').first().json.icp}\\n\\nBusiness: ${$json.company} (${$json.category}), ${$json.address}\\nGoogle rating: ${$json.rating} from ${$json.reviews} reviews\\n\\nWebsite text (may be partial):\\n<<<\\n${$json.site_text}\\n>>>\\n\\nRules:\\n- Use ONLY facts present in the website text or the business details above. Never invent facts.\\n- Every item in evidence must include a short exact quote from the website text.\\n- If the website text is too thin to judge, give a fit_score below 40 and an empty first_line.\\n- first_line: one sentence, under 25 words, specific to this business, no flattery, no questions about pain.\\n\\nReturn ONLY JSON: {\"fit_score\": 0-100, \"reasons\": [string], \"evidence\": [{\"claim\": string, \"quote\": string}], \"first_line\": string}` }] }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 2000
+            }
+          }
+        }
+      },
+      "id": "99e40192-60db-5614-b2f3-29884acdb107",
+      "name": "Claude: score + first line",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Anthropic API key (x-api-key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Pull the model's JSON answer out of the Anthropic response.\nconst text = ($json.content || []).map(b => b.text || '').join('').trim();\nlet parsed;\ntry {\n  const start = text.indexOf('{');\n  const end = text.lastIndexOf('}');\n  parsed = JSON.parse(text.slice(start, end + 1));\n} catch (e) {\n  parsed = { parse_error: true, raw: text.slice(0, 500) };\n}\nreturn { json: parsed };"
+      },
+      "id": "36fa0340-0405-56bf-a908-0265e52f594c",
+      "name": "Parse answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Combine the lead with Claude's verdict into one flat row for the sheet.\nconst lead = $('Website text').item.json;\nconst r = $json;\nreturn { json: {\n  company: lead.company,\n  website: lead.website,\n  category: lead.category,\n  address: lead.address,\n  phone: lead.phone,\n  rating: lead.rating,\n  reviews: lead.reviews,\n  fit_score: Number(r.fit_score ?? 0),\n  reasons: (r.reasons || []).join(' | '),\n  evidence: (r.evidence || []).map(e => `${e.claim} [${e.quote}]`).join(' | '),\n  first_line: r.first_line || '',\n  needs_human_check: r.parse_error ? 'yes: could not parse model output' : (lead.site_ok ? 'no' : 'yes: little website text'),\n  maps_url: lead.maps_url,\n  scored_at: new Date().toISOString(),\n}};"
+      },
+      "id": "c5d710a6-338c-52ae-b77e-ff1b64b0d5e5",
+      "name": "Build row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c1b6a5a0-0000-4000-8000-000000000001",
+              "leftValue": "={{ $json.fit_score }}",
+              "rightValue": "={{ $('Config').first().json.minScore }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "42c871e1-4d99-58df-92ce-ba4ffdc72a53",
+      "name": "Fit ≥ min score?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Review queue"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "ad14ca1d-0b1f-53a2-9046-b0ca9260874e",
+      "name": "Sheet: Review queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2200,
+        -100
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Nurture"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "b0819a7d-a991-5fa3-aede-d296d3e6eda4",
+      "name": "Sheet: Nurture",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2200,
+        100
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run manually": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Apify: Google Maps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify: Google Maps": {
+      "main": [
+        [
+          {
+            "node": "Clean leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean leads": {
+      "main": [
+        [
+          {
+            "node": "Fetch homepage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch homepage": {
+      "main": [
+        [
+          {
+            "node": "Website text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Website text": {
+      "main": [
+        [
+          {
+            "node": "Claude: score + first line",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude: score + first line": {
+      "main": [
+        [
+          {
+            "node": "Parse answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse answer": {
+      "main": [
+        [
+          {
+            "node": "Build row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build row": {
+      "main": [
+        [
+          {
+            "node": "Fit ≥ min score?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fit ≥ min score?": {
+      "main": [
+        [
+          {
+            "node": "Sheet: Review queue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sheet: Nurture",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
