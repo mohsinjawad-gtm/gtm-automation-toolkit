@@ -1,0 +1,297 @@
+{
+  "name": "Website → cited account brief (Mohsin Jawad)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Website → cited account brief\nBy **Mohsin Jawad** · github.com/mohsinjawad-gtm\n\nFill the form with a company website. Apify crawls a few pages, Claude writes a pre-call brief where every fact cites its page, and the brief lands in Google Sheets. Bullets without a citation are counted and flagged.",
+        "height": 300,
+        "width": 460,
+        "color": 6
+      },
+      "id": "4ae3d820-782b-59dd-8988-963dfbb18bf9",
+      "name": "About this template",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Account brief",
+        "formDescription": "Paste a company website. The brief will appear in your Account briefs sheet in about a minute.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Company website",
+              "placeholder": "https://example.com",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f81e0a5d-10d0-5142-be09-b77c7efe67b5",
+      "name": "Brief request form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "5b1e1d2a-7c3e-4a51-9a59-acb0f0b1e001"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4cd1218c-cf26-5811-8892-2a2f529e21d6",
+              "name": "website",
+              "value": "={{ $json['Company website'] }}",
+              "type": "string"
+            },
+            {
+              "id": "7bfd96b8-0ad4-5195-8cbd-c7b064a1d8e2",
+              "name": "whatYouSell",
+              "value": "Describe your product in one sentence here.",
+              "type": "string"
+            },
+            {
+              "id": "512cbf22-a9a7-57ba-a2cd-5201a5ef03b3",
+              "name": "model",
+              "value": "claude-sonnet-5-5",
+              "type": "string"
+            },
+            {
+              "id": "a87c1855-9b62-5c37-ae3f-9644e05a749c",
+              "name": "maxPages",
+              "value": 6,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cb3f5ed6-eee7-5ec7-81f6-a4ddacf2278c",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/apify~website-content-crawler/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ startUrls: [{ url: $json.website }], maxCrawlPages: $json.maxPages, maxCrawlDepth: 1, crawlerType: 'cheerio', saveMarkdown: false }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "74f03593-d4d6-59d3-b948-25b065bc6b92",
+      "name": "Apify: crawl site",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "",
+          "name": "Apify token (query: token)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Number each crawled page so Claude can cite it as [1], [2], ...\nconst pages = $input.all()\n  .map(i => i.json)\n  .filter(p => p.text && p.text.length > 100)\n  .slice(0, 6);\nconst sources = pages.map((p, i) => `[${i + 1}] ${p.url}`).join('\\n');\nconst corpus = pages\n  .map((p, i) => `SOURCE [${i + 1}] ${p.url}\\n${p.text.slice(0, 3500)}`)\n  .join('\\n\\n');\nreturn [{ json: {\n  website: $('Config').first().json.website,\n  page_count: pages.length,\n  sources,\n  corpus,\n}}];"
+      },
+      "id": "3a605e3c-acf5-533b-8a52-c65af2e04cd2",
+      "name": "Number sources",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Config').first().json.model, max_tokens: 900, messages: [{ role: 'user', content: `You are preparing a pre-call account brief for a B2B sales rep who sells: ${$('Config').first().json.whatYouSell}\\n\\nBelow are pages from ${$json.website}, each labelled with a source number.\\n\\n${$json.corpus}\\n\\nWrite the brief in markdown with these sections:\\n## Snapshot (what they do, who they sell to, size signals)\\n## Signals worth mentioning (hiring, launches, expansion, tech used)\\n## Likely priorities for this buyer\\n## 3 discovery questions\\n## Opening line\\n\\nRules: every factual bullet ends with its source like [2]. If something is your inference, start the bullet with 'Inference:'. If the pages do not say it, do not state it. Keep it under 250 words.` }] }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 2000
+            }
+          }
+        }
+      },
+      "id": "0a113cfe-433d-57fc-b41c-d6db7f9e94e5",
+      "name": "Claude: write brief",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Anthropic API key (x-api-key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// One row per account: the brief, the source list and a warning flag.\nconst ctx = $('Number sources').first().json;\nconst text = ($json.content || []).map(b => b.text || '').join('').trim();\nconst uncited = text.split('\\n').filter(l => /^[-*]/.test(l.trim()) && !/\\[\\d+\\]/.test(l)).length;\nreturn [{ json: {\n  website: ctx.website,\n  brief: text,\n  sources: ctx.sources,\n  pages_read: ctx.page_count,\n  uncited_bullets: uncited,\n  needs_human_check: uncited > 0 || ctx.page_count === 0 ? 'yes' : 'no',\n  created_at: new Date().toISOString(),\n}}];"
+      },
+      "id": "c5d710a6-338c-52ae-b77e-ff1b64b0d5e5",
+      "name": "Build row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Account briefs"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "09fce257-58ac-5f30-afe3-ad1c15967ab3",
+      "name": "Sheet: Account briefs",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1320,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Brief request form": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Apify: crawl site",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify: crawl site": {
+      "main": [
+        [
+          {
+            "node": "Number sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Number sources": {
+      "main": [
+        [
+          {
+            "node": "Claude: write brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude: write brief": {
+      "main": [
+        [
+          {
+            "node": "Build row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build row": {
+      "main": [
+        [
+          {
+            "node": "Sheet: Account briefs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
