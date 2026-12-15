@@ -1,0 +1,439 @@
+{
+  "name": "Speed-to-lead router (Mohsin Jawad)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## ⚡ Speed-to-lead router\nby **Mohsin Jawad** · github.com/mohsinjawad-gtm\n\nYour form posts a new lead to the webhook. In about a minute: their website is read, Claude scores the fit with quotes, the lead gets a rep (round robin), it's logged to Sheets, and hot leads ping Slack with a **drafted** reply.\n\nNothing is sent to the lead. The rep reads the draft and replies.\n\nCredentials: Anthropic (Header Auth `x-api-key`), Google Sheets, Slack.\nWebhook path: `/new-lead`. Test with 5 fake leads first.",
+        "height": 360,
+        "width": 500,
+        "color": 6
+      },
+      "id": "c752e67f-c9b8-5b38-bf7e-c47e1e281bad",
+      "name": "Read me first",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-lead",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "d8191ab1-58e0-53e0-b1cc-4eba6eb902c1",
+      "name": "Webhook: new lead",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "85212ea4-5f1f-54d3-a361-e0ba13455079"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ab750a4c-3266-5a61-908a-b0c93bf30f30",
+              "name": "model",
+              "value": "claude-haiku-5-5",
+              "type": "string"
+            },
+            {
+              "id": "51c7b999-a808-5ffe-a5f9-47f45c44349d",
+              "name": "whatYouSell",
+              "value": "Describe your product in one sentence.",
+              "type": "string"
+            },
+            {
+              "id": "07819945-45c6-58cc-a679-32350df56471",
+              "name": "idealCustomer",
+              "value": "Who is a great fit? e.g. B2B SaaS, 20-500 staff, has an SDR team.",
+              "type": "string"
+            },
+            {
+              "id": "7130cbf4-422c-5904-9869-6890e9c7a0fe",
+              "name": "reps",
+              "value": "alex,sam,jordan",
+              "type": "string"
+            },
+            {
+              "id": "0b269f7b-4e0d-5239-b737-d89b3472cf18",
+              "name": "hotScore",
+              "value": 70,
+              "type": "number"
+            },
+            {
+              "id": "205c3609-0258-597b-9f11-a3388089dfa8",
+              "name": "bookingLink",
+              "value": "https://cal.com/your-link",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "02220972-f2d1-5a4d-9d0f-42b6ede6a980",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Forms send all kinds of field names. Map the common ones, keep the rest as-is.\nconst b = $('Webhook: new lead').item.json.body || $('Webhook: new lead').item.json;\nconst pick = (...keys) => { for (const k of keys) { const v = b[k] ?? b[k?.toLowerCase?.()]; if (v) return String(v).trim(); } return ''; };\nconst email = pick('email', 'Email', 'work_email', 'workEmail').toLowerCase();\nconst personal = ['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'yahoo.com', 'icloud.com', 'proton.me', 'protonmail.com', 'aol.com'];\nlet site = pick('website', 'Website', 'company_website', 'url');\nlet domain = site.replace(/^https?:\\/\\//, '').replace(/^www\\./, '').split('/')[0].toLowerCase();\nconst emailDomain = (email.split('@')[1] || '').toLowerCase();\nif (!domain && emailDomain && !personal.includes(emailDomain)) domain = emailDomain;\nreturn { json: {\n  received_at: new Date().toISOString(),\n  name: pick('name', 'Name', 'full_name', 'fullName') || [pick('first_name', 'firstName'), pick('last_name', 'lastName')].join(' ').trim(),\n  email, company: pick('company', 'Company', 'company_name', 'organization'), title: pick('title', 'job_title', 'jobTitle', 'role'),\n  message: pick('message', 'Message', 'comments', 'notes', 'how_can_we_help').slice(0, 2000),\n  domain, personal_email: personal.includes(emailDomain) ? 'yes' : 'no',\n  problem: !email.includes('@') ? 'no valid email' : '',\n}};"
+      },
+      "id": "55d0823e-a5ae-526a-b05e-4881c8eeb558",
+      "name": "Clean lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.domain ? 'https://' + $json.domain : 'https://example.invalid' }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "maxRedirects": 5
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (compatible; speed-to-lead/1.0)"
+            }
+          ]
+        }
+      },
+      "id": "98c2b4ca-c05c-57dc-b85b-e28a66bf65d1",
+      "name": "Fetch their homepage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "function toText(html) {\n  return (typeof html === 'string' ? html : '')\n    .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n    .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/&nbsp;|&amp;|&quot;|&#39;/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n}\nconst lead = $('Clean lead').item.json;\nconst text = lead.domain ? toText($json.data).slice(0, 5000) : '';\nreturn { json: { ...lead, site_text: text.length > 150 ? text : '' } };"
+      },
+      "id": "16771bcd-dba0-5b03-b767-7db0d2461c6b",
+      "name": "Page text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Config').first().json.model, max_tokens: 600, messages: [{ role: 'user', content: `You help a sales team answer inbound leads fast.\\n\\nWe sell: ${$('Config').first().json.whatYouSell}\\nGreat fit: ${$('Config').first().json.idealCustomer}\\n\\nLead: ${$json.name} <${$json.email}>, ${$json.title || 'title unknown'} at ${$json.company || 'company unknown'} (${$json.domain || 'no website'})\\nPersonal email: ${$json.personal_email}\\nTheir message:\\n<<<\\n${$json.message || '(empty)'}\\n>>>\\n\\nTheir website text:\\n<<<\\n${$json.site_text || 'Could not read a website.'}\\n>>>\\n\\nScore fit 0-100. Only use facts from the message or website. Every reason must include a short exact quote from one of them. If there is not enough info, score lower and say what is missing.\\nurgency: high if they ask for pricing, a demo, a timeline or a call; else normal.\\ndraft_reply: under 80 words, from the rep, answers what they asked, no new product claims, ends with this booking link: ${$('Config').first().json.bookingLink}\\n\\nReply with ONLY JSON: {\\\"fit\\\": 0-100, \\\"reasons\\\": [string], \\\"missing\\\": string, \\\"urgency\\\": \\\"high\\\"|\\\"normal\\\", \\\"summary\\\": string (max 20 words), \\\"draft_reply\\\": string}` }] }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 2000
+            }
+          }
+        }
+      },
+      "id": "6469b0c6-a4d0-59f3-9486-dc16b5d4709a",
+      "name": "Claude: score + draft",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Anthropic API key (x-api-key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Grab the JSON out of Claude's reply. If it's broken, flag it instead of crashing.\nconst text = ($json.content || []).map(b => b.text || '').join('').trim();\ntry {\n  return { json: JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) };\n} catch (e) {\n  return { json: { parse_error: true, raw: text.slice(0, 500) } };\n}"
+      },
+      "id": "b16ff78b-aeca-51a6-8ffb-6f0c13a86d80",
+      "name": "Parse answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Round robin, so leads spread evenly. The counter lives in this workflow's memory.\nconst cfg = $('Config').first().json;\nconst lead = $('Page text').item.json, ai = $json;\nconst reps = String(cfg.reps).split(',').map(s => s.trim()).filter(Boolean);\nconst mem = $getWorkflowStaticData('global'); mem.next = mem.next || 0;\nconst rep = reps.length ? reps[mem.next++ % reps.length] : '';\nconst fit = Number(ai.fit) || 0;\nreturn { json: {\n  received_at: lead.received_at, name: lead.name, email: lead.email, company: lead.company, title: lead.title, domain: lead.domain,\n  fit, urgency: ai.urgency || 'normal', hot: fit >= Number(cfg.hotScore) || ai.urgency === 'high' ? 'yes' : 'no',\n  summary: ai.summary || '', reasons: (ai.reasons || []).join(' | '), missing: ai.missing || '',\n  rep, draft_reply: ai.draft_reply || '', message: lead.message,\n  problem: [lead.problem, ai.parse_error ? 'AI answer broke, check by hand' : '', lead.site_text ? '' : 'website not read'].filter(Boolean).join('; '),\n}};"
+      },
+      "id": "4f54a921-3f0d-5ffc-942c-b4ce1f88a616",
+      "name": "Pick a rep",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Inbound leads"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "0eed791f-3f0e-516d-8aef-30b3df0799c0",
+      "name": "Sheet: Inbound leads",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1760,
+        -140
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "d6549760-d47b-5d99-bc98-5ada54817eb0",
+              "leftValue": "={{ $json.hot }}",
+              "rightValue": "yes",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1aef573f-b5e2-55f0-b86e-328e514d3cab",
+      "name": "Hot?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#inbound"
+        },
+        "text": "=:zap: *New hot lead* for *{{ $json.rep }}* · fit {{ $json.fit }}{{ $json.urgency === 'high' ? ' · asked for a call/price' : '' }}\n*{{ $json.name }}*, {{ $json.title }} at {{ $json.company }} ({{ $json.email }})\n>{{ $json.summary }}\n_Why:_ {{ $json.reasons }}\n\n*Draft reply (not sent):*\n```{{ $json.draft_reply }}```",
+        "otherOptions": {}
+      },
+      "id": "b7a8faf8-7535-572c-92ab-2f153ebbd522",
+      "name": "Slack: hot lead",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        80
+      ],
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "",
+          "name": "Slack account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook: new lead": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Clean lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean lead": {
+      "main": [
+        [
+          {
+            "node": "Fetch their homepage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch their homepage": {
+      "main": [
+        [
+          {
+            "node": "Page text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Page text": {
+      "main": [
+        [
+          {
+            "node": "Claude: score + draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude: score + draft": {
+      "main": [
+        [
+          {
+            "node": "Parse answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse answer": {
+      "main": [
+        [
+          {
+            "node": "Pick a rep",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick a rep": {
+      "main": [
+        [
+          {
+            "node": "Sheet: Inbound leads",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Hot?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hot?": {
+      "main": [
+        [
+          {
+            "node": "Slack: hot lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

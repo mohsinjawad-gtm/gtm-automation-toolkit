@@ -1,0 +1,398 @@
+{
+  "name": "Post-call follow-up (Mohsin Jawad)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 📝 Post-call follow-up\nby **Mohsin Jawad** · github.com/mohsinjawad-gtm\n\nSend a call transcript to the webhook (Fathom, Fireflies, tl;dv, Zoom or Zapier can all post one). Claude writes the summary, pains in their words, next steps with owners, a CRM note and a follow-up email.\n\nThe email is saved as a **Gmail draft**. Never sent.\n\nCredentials: Anthropic (Header Auth `x-api-key`), Gmail, Google Sheets, Slack.\nWebhook path: `/call-ended`. Body needs `transcript`. Optional: `title`, `attendees` (emails), `rep_slack`.",
+        "height": 380,
+        "width": 500,
+        "color": 6
+      },
+      "id": "bfcb33f7-ebf7-5039-8ec7-ec0ad1b018c8",
+      "name": "Read me first",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "call-ended",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "689a2208-0689-5bc5-baf3-29aa7bacdc4b",
+      "name": "Webhook: call ended",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "be49e743-acc9-55ef-ae56-c844614d615c"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fc19e245-aa04-5d8a-8d57-1b76007cbfca",
+              "name": "model",
+              "value": "claude-haiku-5-5",
+              "type": "string"
+            },
+            {
+              "id": "d63bfa81-0643-5539-9873-8d8c43a75958",
+              "name": "yourDomain",
+              "value": "yourcompany.com",
+              "type": "string"
+            },
+            {
+              "id": "0e227a7b-ad7c-58a6-bdc4-678f094734d3",
+              "name": "whatYouSell",
+              "value": "Describe your product in one sentence.",
+              "type": "string"
+            },
+            {
+              "id": "f402a983-1a9b-5537-930c-d2034ab3dc00",
+              "name": "repName",
+              "value": "Your Name",
+              "type": "string"
+            },
+            {
+              "id": "5b2d193a-c64c-53a5-93aa-2546c503f41e",
+              "name": "bookingLink",
+              "value": "https://cal.com/your-link",
+              "type": "string"
+            },
+            {
+              "id": "8f958bc8-f501-5683-8912-3e5f74753bf0",
+              "name": "defaultSlackUser",
+              "value": "your.slack.name",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "90e51095-d435-596c-9fbe-a9ed2949f5f0",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Accepts most recorder webhooks. Keeps the transcript under ~40k characters to stay cheap.\nconst b = $('Webhook: call ended').item.json.body || $('Webhook: call ended').item.json;\nconst cfg = $('Config').first().json;\nlet t = b.transcript ?? b.transcript_text ?? b.text ?? '';\nif (Array.isArray(t)) t = t.map(s => `${s.speaker || s.speaker_name || ''}: ${s.text || s.sentence || ''}`).join('\\n');\nt = String(t);\nlet att = b.attendees ?? b.participants ?? b.invitees ?? [];\nif (typeof att === 'string') att = att.split(/[,;\\s]+/);\nconst emails = att.map(a => (typeof a === 'string' ? a : a.email || '')).map(e => e.trim().toLowerCase()).filter(e => e.includes('@'));\nconst external = emails.filter(e => !e.endsWith('@' + cfg.yourDomain.toLowerCase()));\nreturn { json: {\n  title: b.title || b.meeting_title || 'Sales call', date: b.date || b.start_time || new Date().toISOString(),\n  external: external.join(', '), rep_slack: b.rep_slack || cfg.defaultSlackUser,\n  transcript: t.length > 40000 ? t.slice(0, 20000) + '\\n[...middle cut to save cost...]\\n' + t.slice(-20000) : t,\n  too_short: t.length < 400 ? 'yes' : 'no',\n}};"
+      },
+      "id": "2fb0b791-2c01-5127-89c6-5307d1bac88d",
+      "name": "Clean transcript",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Config').first().json.model, max_tokens: 900, messages: [{ role: 'user', content: `You are a sales rep's assistant. Turn this call transcript into follow-up work.\\n\\nWe sell: ${$('Config').first().json.whatYouSell}\\nRep: ${$('Config').first().json.repName}\\nCall: ${$json.title} on ${$json.date}\\n\\nTranscript:\\n<<<\\n${$json.transcript || '(empty)'}\\n>>>\\n\\nRules: only use what was said. Pains must be short exact quotes from the prospect. If something was not discussed, leave it empty instead of guessing. Next steps need an owner (us/them) and a date only if one was said.\\nfollow_up_email: under 120 words, plain and friendly, recap 2-3 things THEY said, confirm the agreed next step, no new promises or pricing. If no next step was agreed, suggest one and add this link: ${$('Config').first().json.bookingLink}. Sign with the rep's first name.\\ncrm_note: 3-5 lines a manager can scan.\\n\\nReply with ONLY JSON: {\\\"summary\\\": string (max 40 words), \\\"pains\\\": [string], \\\"objections\\\": [string], \\\"next_steps\\\": [{\\\"what\\\": string, \\\"owner\\\": \\\"us\\\"|\\\"them\\\", \\\"when\\\": string}], \\\"deal_risk\\\": \\\"low\\\"|\\\"medium\\\"|\\\"high\\\", \\\"crm_note\\\": string, \\\"email_subject\\\": string, \\\"follow_up_email\\\": string}` }] }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 2000
+            }
+          }
+        }
+      },
+      "id": "c91d6712-624b-506c-9355-b73af2bdc094",
+      "name": "Claude: summary + email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Anthropic API key (x-api-key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Grab the JSON out of Claude's reply. If it's broken, flag it instead of crashing.\nconst text = ($json.content || []).map(b => b.text || '').join('').trim();\ntry {\n  return { json: JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) };\n} catch (e) {\n  return { json: { parse_error: true, raw: text.slice(0, 500) } };\n}"
+      },
+      "id": "a3fabb2b-b764-5d1a-b1f5-13addd1747a0",
+      "name": "Parse answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const call = $('Clean transcript').item.json, r = $json;\nconst steps = (r.next_steps || []).map(s => `• ${s.what} (${s.owner}${s.when ? ', ' + s.when : ''})`).join('\\n');\nreturn { json: {\n  logged_at: new Date().toISOString(), title: call.title, date: call.date, with: call.external,\n  summary: r.summary || '', pains: (r.pains || []).join(' | '), objections: (r.objections || []).join(' | '),\n  next_steps: steps, deal_risk: r.deal_risk || '', crm_note: r.crm_note || '',\n  email_subject: r.email_subject || `Re: ${call.title}`, follow_up_email: r.follow_up_email || '',\n  rep_slack: call.rep_slack,\n  problem: [call.too_short === 'yes' ? 'transcript very short' : '', r.parse_error ? 'AI answer broke, check by hand' : '', call.external ? '' : 'no outside email, draft has no recipient'].filter(Boolean).join('; '),\n}};"
+      },
+      "id": "a128da03-7fa0-58fd-a033-02b3083f6be0",
+      "name": "Build outputs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Call notes"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "3fcc874c-1420-523e-a446-93a34e2b5756",
+      "name": "Sheet: Call notes",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1320,
+        -160
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "bb399f72-5da4-5676-b0d8-9ac2863b8b60",
+              "leftValue": "={{ $json.follow_up_email }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4e08f143-b409-57be-adce-f59325ed2fc3",
+      "name": "Has an email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "={{ $json.email_subject }}",
+        "emailType": "text",
+        "message": "={{ $json.follow_up_email }}",
+        "options": {
+          "sendTo": "={{ $json.with }}"
+        }
+      },
+      "id": "9f05bba4-ec02-566d-b0e2-435c216efffd",
+      "name": "Gmail: save draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1540,
+        40
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "message",
+        "operation": "post",
+        "select": "user",
+        "user": {
+          "__rl": true,
+          "mode": "username",
+          "value": "={{ $json.rep_slack }}"
+        },
+        "text": "=:memo: *{{ $json.title }}* · risk: {{ $json.deal_risk }}\n{{ $json.summary }}\n\n*Next steps*\n{{ $json.next_steps }}\n\n*CRM note* (paste it in)\n```{{ $json.crm_note }}```\n_Follow-up email is waiting in Gmail drafts. {{ $json.problem }}_",
+        "otherOptions": {}
+      },
+      "id": "319d9401-51e3-5571-9d79-a5721241ffb8",
+      "name": "Slack: DM the rep",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        240
+      ],
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "",
+          "name": "Slack account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook: call ended": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Clean transcript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean transcript": {
+      "main": [
+        [
+          {
+            "node": "Claude: summary + email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude: summary + email": {
+      "main": [
+        [
+          {
+            "node": "Parse answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse answer": {
+      "main": [
+        [
+          {
+            "node": "Build outputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build outputs": {
+      "main": [
+        [
+          {
+            "node": "Sheet: Call notes",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Has an email?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Slack: DM the rep",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has an email?": {
+      "main": [
+        [
+          {
+            "node": "Gmail: save draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

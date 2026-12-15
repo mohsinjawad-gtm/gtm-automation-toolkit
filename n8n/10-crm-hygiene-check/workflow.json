@@ -1,0 +1,297 @@
+{
+  "name": "CRM hygiene check (Mohsin Jawad)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🧹 CRM hygiene check\nby **Mohsin Jawad** · github.com/mohsinjawad-gtm\n\nEvery Sunday night it reads your HubSpot contacts and lists what's broken: duplicate emails, likely duplicate people, bounced or badly formed emails, role inboxes (info@), missing company or title, and names in ALL CAPS. Each problem gets a suggested fix in a **Fix list** sheet with an empty `approved` column.\n\nIt only **reads** HubSpot. Nothing is merged or edited until a person does it.\n\nCredentials: HubSpot private app token (scope: `crm.objects.contacts.read`), Google Sheets, Slack.",
+        "height": 380,
+        "width": 500,
+        "color": 6
+      },
+      "id": "1f9913f4-82a3-5058-b67f-3195c541b5be",
+      "name": "Read me first",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 22 * * 0"
+            }
+          ]
+        }
+      },
+      "id": "29bd8978-fbaf-5cce-ad32-e67e522f955c",
+      "name": "Sundays 10pm",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b7dddcce-5e56-51c3-b8e7-34902e4f798f",
+              "name": "portalId",
+              "value": "12345678",
+              "type": "string"
+            },
+            {
+              "id": "24fa2e9c-35ee-5c38-a735-6eab0b2d2961",
+              "name": "b2bOnly",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "abac8c5f-3166-5d46-b787-e7645b24ed38",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/contacts/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ limit: 100, filterGroups: [], sorts: [{ propertyName: \"createdate\", direction: \"ASCENDING\" }], properties: [\"email\", \"firstname\", \"lastname\", \"company\", \"jobtitle\", \"hs_email_hard_bounce_reason_enum\", \"createdate\"] }) }}",
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "body",
+                    "name": "after",
+                    "value": "={{ $response.body.paging?.next?.after }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.paging?.next?.after }}",
+              "limitPagesFetched": true,
+              "maxRequests": 20,
+              "requestInterval": 300
+            }
+          }
+        }
+      },
+      "id": "847b7586-11b9-5100-8996-b4e907fdb3db",
+      "name": "HubSpot: contacts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "",
+          "name": "HubSpot private app token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Every rule is simple and explainable. Each row says what's wrong and what to do.\nconst cfg = $('Config').first().json;\nconst all = $input.all().flatMap(p => p.json.results || []);\nconst personal = ['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'yahoo.com', 'icloud.com', 'proton.me', 'protonmail.com', 'aol.com'];\nconst roles = ['info', 'sales', 'support', 'hello', 'contact', 'admin', 'office', 'team', 'marketing', 'billing', 'noreply', 'no-reply'];\nconst link = id => `https://app.hubspot.com/contacts/${cfg.portalId}/record/0-1/${id}`;\nconst nice = s => s.toLowerCase().replace(/(^|[\\s'-])\\p{L}/gu, m => m.toUpperCase());\nconst rows = [], add = (c, issue, fix) => rows.push({ checked_on: new Date().toISOString().slice(0, 10), contact_id: c.id,\n  email: c.properties.email || '', name: [c.properties.firstname, c.properties.lastname].filter(Boolean).join(' '), issue, suggested_fix: fix, link: link(c.id), approved: '' });\nconst byEmail = {}, byPerson = {};\nfor (const c of all) {\n  const p = c.properties || {}; c.properties = p;\n  const email = String(p.email || '').trim().toLowerCase(), [local, dom = ''] = email.split('@');\n  if (!email) add(c, 'no email', 'Find an email or archive the contact');\n  else if (!/^[^\\s@]+@[^\\s@]+\\.[a-z]{2,}$/i.test(email)) add(c, 'badly formed email', 'Fix the typo or remove the email');\n  if (p.hs_email_hard_bounce_reason_enum) add(c, `email bounced (${p.hs_email_hard_bounce_reason_enum})`, 'Find a new email; remove from sequences');\n  if (email && roles.includes(local)) add(c, 'role inbox, not a person', 'Find the right person at this company');\n  if (email && cfg.b2bOnly && personal.includes(dom)) add(c, 'personal email on a B2B contact', 'Add their work email');\n  if (!String(p.company || '').trim()) add(c, 'missing company', dom && !personal.includes(dom) ? `Probably the company at ${dom}` : 'Add the company');\n  if (!String(p.jobtitle || '').trim()) add(c, 'missing job title', 'Add the title (check LinkedIn)');\n  for (const f of ['firstname', 'lastname']) { const v = String(p[f] || ''); if (v.length > 2 && (v === v.toUpperCase() || v === v.toLowerCase())) add(c, `${f} casing`, `Change \"${v}\" to \"${nice(v)}\"`); }\n  if (email) (byEmail[email] = byEmail[email] || []).push(c);\n  const key = [p.firstname, p.lastname, p.company].map(s => String(s || '').trim().toLowerCase()).join('|');\n  if (p.firstname && p.lastname && p.company) (byPerson[key] = byPerson[key] || []).push(c);\n}\nfor (const list of Object.values(byEmail)) if (list.length > 1) list.slice(1).forEach(c => add(c, `duplicate email (${list.length} contacts)`, `Merge into contact ${list[0].id}`));\nfor (const list of Object.values(byPerson)) if (list.length > 1 && new Set(list.map(c => String(c.properties.email || '').trim().toLowerCase())).size > 1) list.slice(1).forEach(c => add(c, 'same name + company, different email', `Check, then merge into ${list[0].id}`));\nconst counts = {}; rows.forEach(r => { const k = r.issue.replace(/ \\(.*\\)$/, ''); counts[k] = (counts[k] || 0) + 1; });\nconst summary = `:broom: *CRM hygiene check* · ${all.length} contacts read, ${rows.length} problems found\\n` +\n  Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, n]) => `• ${k}: ${n}`).join('\\n') +\n  (rows.length ? '\\n_Full list with suggested fixes is in the Fix list sheet. Nothing was changed in HubSpot._' : '');\nreturn [{ json: { summary } }, ...rows.map(r => ({ json: r }))];"
+      },
+      "id": "757bc87e-a27d-5f8c-8e9d-eef47ae72193",
+      "name": "Find problems",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "133d8b0e-045f-5637-a91f-263c74f6f03a",
+              "leftValue": "={{ $json.summary }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ddaf2bc6-4f84-5476-9b35-4f91948d29a8",
+      "name": "Summary or row?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#revops"
+        },
+        "text": "={{ $json.summary }}",
+        "otherOptions": {}
+      },
+      "id": "e1254e90-27ca-54b0-89e1-3e1e23a8ee1b",
+      "name": "Slack: summary",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        -100
+      ],
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Fix list"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "bc9f3f65-998c-5477-a930-08368505beaa",
+      "name": "Sheet: Fix list",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1100,
+        100
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Sundays 10pm": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "HubSpot: contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HubSpot: contacts": {
+      "main": [
+        [
+          {
+            "node": "Find problems",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find problems": {
+      "main": [
+        [
+          {
+            "node": "Summary or row?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summary or row?": {
+      "main": [
+        [
+          {
+            "node": "Slack: summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sheet: Fix list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

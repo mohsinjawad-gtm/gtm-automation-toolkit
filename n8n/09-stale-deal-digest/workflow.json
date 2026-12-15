@@ -1,0 +1,337 @@
+{
+  "name": "Stale-deal digest (Mohsin Jawad)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🧊 Stale-deal digest\nby **Mohsin Jawad** · github.com/mohsinjawad-gtm\n\nWeekday mornings it reads your open HubSpot deals and flags the ones that will rot: no next step, no activity in X days, close date already passed, or no amount. One Slack post, grouped by rep, worst first. Full list goes to Sheets.\n\nNo AI, no cost per deal. It only **reads** HubSpot. Nothing gets changed.\n\nCredentials: HubSpot private app token (scopes: `crm.objects.deals.read`, `crm.objects.owners.read`), Google Sheets, Slack.\nEdit **Config**: `staleDays`, `portalId` (for links).",
+        "height": 380,
+        "width": 500,
+        "color": 6
+      },
+      "id": "020166be-6218-54e9-bf88-2b6aa83d11e5",
+      "name": "Read me first",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 8 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "b91cc845-57d6-59ff-8017-f71c4eab72b4",
+      "name": "Weekdays 8:30am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b5ac5b98-e668-5e0c-b0e8-8b7a3411b97f",
+              "name": "staleDays",
+              "value": 14,
+              "type": "number"
+            },
+            {
+              "id": "c89cbc51-023d-5459-a1e5-88341eada9ee",
+              "name": "portalId",
+              "value": "12345678",
+              "type": "string"
+            },
+            {
+              "id": "6b697070-7632-5020-a656-32727fdfa0c6",
+              "name": "maxPerRep",
+              "value": 8,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "65c159b1-fa90-58c7-bc21-092c83665095",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/deals/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ limit: 100, filterGroups: [{ filters: [{ propertyName: \"hs_is_closed\", operator: \"EQ\", value: \"false\" }] }], sorts: [{ propertyName: \"createdate\", direction: \"ASCENDING\" }], properties: [\"dealname\", \"dealstage\", \"amount\", \"closedate\", \"hs_next_step\", \"hs_lastmodifieddate\", \"notes_last_updated\", \"hs_last_sales_activity_timestamp\", \"hubspot_owner_id\"] }) }}",
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "body",
+                    "name": "after",
+                    "value": "={{ $response.body.paging?.next?.after }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.paging?.next?.after }}",
+              "limitPagesFetched": true,
+              "maxRequests": 20,
+              "requestInterval": 300
+            }
+          }
+        }
+      },
+      "id": "818be719-ebbf-5685-a1d1-786f3fc5e0c4",
+      "name": "HubSpot: open deals",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "",
+          "name": "HubSpot private app token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://api.hubapi.com/crm/v3/owners?limit=500",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "options": {}
+      },
+      "id": "949b2b1d-1878-507d-b4ce-408f2fcb988d",
+      "name": "HubSpot: owners",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "",
+          "name": "HubSpot private app token"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Check every open deal. A deal can have several problems; the worst ones go first.\nconst cfg = $('Config').first().json, day = 864e5, now = Date.now();\nconst deals = $('HubSpot: open deals').all().flatMap(p => p.json.results || []);\nconst owners = {}; for (const o of ($input.first().json.results || [])) owners[o.id] = [o.firstName, o.lastName].filter(Boolean).join(' ') || o.email;\nconst rows = [];\nfor (const d of deals) {\n  const p = d.properties || {};\n  const last = Date.parse(p.hs_last_sales_activity_timestamp || p.notes_last_updated || p.hs_lastmodifieddate || '') || 0;\n  const quiet = last ? Math.floor((now - last) / day) : null;\n  const close = Date.parse(p.closedate || '') || 0;\n  const issues = [];\n  if (close && close < now - day) issues.push(`close date passed ${Math.floor((now - close) / day)}d ago`);\n  if (quiet === null || quiet >= Number(cfg.staleDays)) issues.push(quiet === null ? 'no activity logged' : `quiet ${quiet}d`);\n  if (!String(p.hs_next_step || '').trim()) issues.push('no next step');\n  if (!Number(p.amount)) issues.push('no amount');\n  if (!issues.length) continue;\n  rows.push({ checked_on: new Date().toISOString().slice(0, 10), owner: owners[p.hubspot_owner_id] || 'Unassigned', deal: p.dealname || '(no name)',\n    stage: p.dealstage || '', amount: Number(p.amount) || 0, close_date: (p.closedate || '').slice(0, 10), days_quiet: quiet ?? '',\n    issues: issues.join(', '), severity: issues.length * 10 + (close && close < now ? 15 : 0) + Math.min(quiet || 30, 60) / 6,\n    link: `https://app.hubspot.com/contacts/${cfg.portalId}/record/0-3/${d.id}` });\n}\nrows.sort((a, b) => b.severity - a.severity);\nconst byRep = {}; rows.forEach(r => (byRep[r.owner] = byRep[r.owner] || []).push(r));\nconst max = Number(cfg.maxPerRep) || 8;\nconst digest = rows.length\n  ? `:ice_cube: *Stale-deal digest* · ${rows.length} of ${deals.length} open deals need a nudge\\n\\n` + Object.entries(byRep).map(([o, list]) =>\n      `*${o}* (${list.length})\\n` + list.slice(0, max).map(r => `• <${r.link}|${r.deal}>${r.amount ? ' · $' + r.amount.toLocaleString('en-US') : ''} · ${r.issues}`).join('\\n') + (list.length > max ? `\\n…and ${list.length - max} more in the sheet` : '')).join('\\n\\n')\n  : `:white_check_mark: All ${deals.length} open deals have a next step and recent activity. Nice.`;\nreturn [{ json: { digest } }, ...rows.map(r => ({ json: r }))];"
+      },
+      "id": "1cdc637a-49b6-55be-b556-43367395f7e8",
+      "name": "Flag stale deals",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "229cf71a-1a30-5ee1-99aa-060f2bf22966",
+              "leftValue": "={{ $json.digest }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b8efcb40-abca-5ab5-a11c-786f2777f17b",
+      "name": "Digest or row?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#pipeline"
+        },
+        "text": "={{ $json.digest }}",
+        "otherOptions": {}
+      },
+      "id": "f7aa80d9-fc83-5dac-9cf6-7d89f7e5fc81",
+      "name": "Slack: digest",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        -100
+      ],
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Stale deals"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "3e834bc6-5bb6-5416-9ada-82e510df9b63",
+      "name": "Sheet: Stale deals",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1320,
+        100
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Weekdays 8:30am": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "HubSpot: open deals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HubSpot: open deals": {
+      "main": [
+        [
+          {
+            "node": "HubSpot: owners",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HubSpot: owners": {
+      "main": [
+        [
+          {
+            "node": "Flag stale deals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flag stale deals": {
+      "main": [
+        [
+          {
+            "node": "Digest or row?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Digest or row?": {
+      "main": [
+        [
+          {
+            "node": "Slack: digest",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sheet: Stale deals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

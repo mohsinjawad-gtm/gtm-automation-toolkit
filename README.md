@@ -7,7 +7,7 @@
 Find leads, prep for calls, catch buying signals, sort replies. You stay in charge of every message that goes out.
 
 <a href="https://github.com/mohsinjawad-gtm"><img src="https://img.shields.io/badge/made%20by-Mohsin%20Jawad-4F46E5?style=for-the-badge" alt="made by Mohsin Jawad"/></a>
-<img src="https://img.shields.io/badge/n8n-5%20templates-EA4B71?style=for-the-badge&logo=n8n&logoColor=white" alt="5 n8n templates"/>
+<img src="https://img.shields.io/badge/n8n-10%20templates-EA4B71?style=for-the-badge&logo=n8n&logoColor=white" alt="10 n8n templates"/>
 <img src="https://img.shields.io/badge/Make-coming%20soon-6D00CC?style=for-the-badge&logo=make&logoColor=white" alt="Make versions coming soon"/>
 <img src="https://img.shields.io/badge/price-free-22C55E?style=for-the-badge" alt="free"/>
 
@@ -32,6 +32,11 @@ So I built the workflows I wish I'd had. They're free. Take them.
 | 📥 | **[Reply triage + drafted answers](n8n/03-reply-triage)** | Labels every reply, pings you about hot ones, and drafts your answer in Gmail | Every 5 min |
 | 🧲 | **[Hiring-signal radar](n8n/04-hiring-signal-radar)** | Finds companies posting several roles you care about and tells you who to email and why | Weekday mornings |
 | 👂 | **[Reddit intent radar](n8n/05-reddit-intent-radar)** | Catches people asking for a tool or venting about a competitor, with a helpful reply idea | Every 3 hours |
+| ⚡ | **[Speed-to-lead router](n8n/06-speed-to-lead)** | A form fill gets researched, scored and routed to a rep, with a drafted reply in Slack, in about a minute | On every form fill |
+| 📝 | **[Post-call follow-up](n8n/07-post-call-follow-up)** | Call transcript → summary, pains in their words, next steps, CRM note and a follow-up email in Gmail drafts | After every call |
+| 📰 | **[Why-now news trigger](n8n/08-why-now-news-trigger)** | Funding, launches and hiring news on your target accounts, with a first line, in one Slack digest | Mondays |
+| 🧊 | **[Stale-deal digest](n8n/09-stale-deal-digest)** | Open deals with no next step, no activity or a passed close date, grouped by rep. No AI, no cost | Weekday mornings |
+| 🧹 | **[CRM hygiene check](n8n/10-crm-hygiene-check)** | Duplicates, bounced emails, role inboxes and missing fields, with a suggested fix for each. Changes nothing | Sundays |
 | 🧠 | **[Prompt library](prompts)** | Copy-paste prompts for research, first lines, follow-ups and objections | Anytime |
 | 📶 | **[Signal cheat sheet](playbooks/signal-cheatsheet.md)** | Which signal → who to email → how long you've got → what to say | Anytime |
 

@@ -1,0 +1,513 @@
+{
+  "name": "Why-now news trigger (Mohsin Jawad)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 📰 \"Why now\" news trigger\nby **Mohsin Jawad** · github.com/mohsinjawad-gtm\n\nEvery Monday it checks Google News for each company in your **Target accounts** tab (last 7 days). Claude keeps only news that gives you a real reason to reach out (funding, launch, hiring, new exec, expansion) and writes a first line that quotes the headline.\n\nOne Slack digest, plus a log in Sheets. Nothing is sent to anyone.\n\nCredentials: Anthropic (Header Auth `x-api-key`), Google Sheets, Slack.\nSheet tab `Target accounts` needs a `company` column. Start with 10 rows.",
+        "height": 380,
+        "width": 500,
+        "color": 6
+      },
+      "id": "46f8e4b9-6a07-508e-879d-d6975cc86fa2",
+      "name": "Read me first",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "8ce975c6-94a8-560b-a55b-9689ca3d7262",
+      "name": "Mondays 8am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "10be9b07-6a39-5898-9d63-2b54fae76513",
+              "name": "model",
+              "value": "claude-haiku-5-5",
+              "type": "string"
+            },
+            {
+              "id": "448e389e-dba1-5bce-8286-b4a4636900e5",
+              "name": "whatYouSell",
+              "value": "Describe your product in one sentence.",
+              "type": "string"
+            },
+            {
+              "id": "5686aff7-df5f-5d82-95c4-2b1f5445cdc8",
+              "name": "minRelevance",
+              "value": 60,
+              "type": "number"
+            },
+            {
+              "id": "b1c32b62-f987-5735-be1a-8c5d512cf5f1",
+              "name": "maxAccounts",
+              "value": 50,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "132fdc91-b691-5594-afc7-d6069398f025",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Target accounts"
+        },
+        "options": {}
+      },
+      "id": "a83085db-3ff8-5297-a444-4436fa1c2cf8",
+      "name": "Sheet: Target accounts",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per company, trimmed, de-duplicated, capped so a big sheet can't run up a bill.\nconst max = Number($('Config').first().json.maxAccounts) || 50, seen = new Set(), out = [];\nfor (const { json: r } of $input.all()) {\n  const c = String(r.company || r.Company || r.account || '').trim();\n  if (!c || seen.has(c.toLowerCase())) continue; seen.add(c.toLowerCase());\n  out.push({ json: { company: c } }); if (out.length >= max) break;\n}\nreturn out;"
+      },
+      "id": "e2c280b7-1014-50a4-ab34-256f0db2d434",
+      "name": "Clean list",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://news.google.com/rss/search?q=' + encodeURIComponent('\"' + $json.company + '\" when:7d') + '&hl=en-US&gl=US&ceid=US:en' }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "maxRedirects": 5
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (compatible; why-now/1.0)"
+            }
+          ]
+        }
+      },
+      "id": "22422d54-0a38-5741-99b6-8254b8301935",
+      "name": "Google News (7 days)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Pull the headlines out of the RSS feed and skip ones we already showed you.\nconst company = $('Clean list').item.json.company;\nconst xml = typeof $json.data === 'string' ? $json.data : '';\nconst mem = $getWorkflowStaticData('global'); mem.seen = mem.seen || {};\nconst pick = (s, tag) => ((s.match(new RegExp(`<${tag}[^>]*>([\\\\s\\\\S]*?)</${tag}>`)) || [])[1] || '').replace(/<!\\[CDATA\\[|\\]\\]>/g, '').trim();\nconst heads = [];\nfor (const m of xml.split('<item>').slice(1, 9)) {\n  const link = pick(m, 'link'); if (!link || mem.seen[link]) continue;\n  heads.push({ title: pick(m, 'title'), source: pick(m, 'source'), date: pick(m, 'pubDate'), link });\n}\nreturn { json: { company, heads, count: heads.length } };"
+      },
+      "id": "306241cc-76d1-5fcc-ac1e-8b91a34fccbb",
+      "name": "Read headlines",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "5a60b669-5ccd-5ff8-a0ad-110157970616",
+              "leftValue": "={{ $json.count }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b3d5b2cf-d20a-531d-9284-0673914a298a",
+      "name": "Any news?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Config').first().json.model, max_tokens: 350, messages: [{ role: 'user', content: `A rep sells: ${$('Config').first().json.whatYouSell}\\nCompany: ${$json.company}\\n\\nHeadlines from the last 7 days:\\n${$json.heads.map((h, i) => `[${i + 1}] ${h.title} (${h.source}, ${h.date})`).join('\\\\n')}\\n\\nSome headlines may be about a different company with a similar name. Ignore those.\\nPick the ONE headline that gives the best reason to reach out now, if any.\\nsignal: funding | launch | hiring | new_exec | expansion | partnership | layoffs | other | none\\nrelevance 0-100: how likely this makes them need what we sell right now. Layoffs or bad news: be careful and respectful, usually low.\\nfirst_line: one casual sentence that mentions the news in plain words, no flattery, no pitch. Do not invent details beyond the headline.\\n\\nReply with ONLY JSON: {\\\"pick\\\": number (headline number, 0 if none), \\\"signal\\\": string, \\\"relevance\\\": 0-100, \\\"why_now\\\": string (max 20 words), \\\"first_line\\\": string}` }] }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 2000
+            }
+          }
+        }
+      },
+      "id": "01d238c2-3071-58d9-9c8b-aca21f95f5f8",
+      "name": "Claude: worth a message?",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Anthropic API key (x-api-key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Grab the JSON out of Claude's reply. If it's broken, flag it instead of crashing.\nconst text = ($json.content || []).map(b => b.text || '').join('').trim();\ntry {\n  return { json: JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) };\n} catch (e) {\n  return { json: { parse_error: true, raw: text.slice(0, 500) } };\n}"
+      },
+      "id": "8db1457a-78e2-53ba-ba8f-e4e0b3c9c819",
+      "name": "Parse answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Remember every link we looked at, keep only relevant news, build one Slack digest.\nconst cfg = $('Config').first().json, mem = $getWorkflowStaticData('global'); mem.seen = mem.seen || {};\nconst rows = [];\n$input.all().forEach((it, i) => {\n  const src = $('Any news?').all()[i]?.json || { heads: [] }, r = it.json;\n  src.heads.forEach(h => { mem.seen[h.link] = Date.now(); });\n  const h = src.heads[(Number(r.pick) || 0) - 1];\n  if (!h || r.parse_error || (Number(r.relevance) || 0) < Number(cfg.minRelevance)) return;\n  rows.push({ week_of: new Date().toISOString().slice(0, 10), company: src.company, signal: r.signal, relevance: Number(r.relevance),\n    why_now: r.why_now, headline: h.title, source: h.source, link: h.link, first_line: r.first_line });\n});\nfor (const [k, t] of Object.entries(mem.seen)) if (Date.now() - t > 60 * 864e5) delete mem.seen[k];\nrows.sort((a, b) => b.relevance - a.relevance);\nconst digest = rows.length\n  ? `:newspaper: *Why-now digest* · ${rows.length} account${rows.length > 1 ? 's' : ''} with a reason to reach out this week\\n\\n` +\n    rows.map(r => `*${r.company}* · ${r.signal} · ${r.relevance}\\n<${r.link}|${r.headline}>\\n_Why now:_ ${r.why_now}\\n_First line:_ ${r.first_line}`).join('\\n\\n')\n  : '';\nreturn rows.map((r, i) => ({ json: { ...r, digest: i === 0 ? digest : '' } }));"
+      },
+      "id": "e6965b8d-ac67-53f4-84e3-93d05aa63538",
+      "name": "Keep the good ones",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Why-now log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "7d90519d-9410-551b-b52b-f287890a0e31",
+      "name": "Sheet: Why-now log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2200,
+        -140
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "b44769b8-42ec-5891-aac0-9d0588ffd35f",
+              "leftValue": "={{ $json.digest }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1bc09217-f8b7-55c2-bff8-ff7a02fa3ca4",
+      "name": "Digest row?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#why-now"
+        },
+        "text": "={{ $json.digest }}",
+        "otherOptions": {}
+      },
+      "id": "5a0515aa-60f3-5d07-b418-650faa5e2610",
+      "name": "Slack: digest",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        2420,
+        80
+      ],
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "",
+          "name": "Slack account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Mondays 8am": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Sheet: Target accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet: Target accounts": {
+      "main": [
+        [
+          {
+            "node": "Clean list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean list": {
+      "main": [
+        [
+          {
+            "node": "Google News (7 days)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google News (7 days)": {
+      "main": [
+        [
+          {
+            "node": "Read headlines",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read headlines": {
+      "main": [
+        [
+          {
+            "node": "Any news?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any news?": {
+      "main": [
+        [
+          {
+            "node": "Claude: worth a message?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude: worth a message?": {
+      "main": [
+        [
+          {
+            "node": "Parse answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse answer": {
+      "main": [
+        [
+          {
+            "node": "Keep the good ones",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep the good ones": {
+      "main": [
+        [
+          {
+            "node": "Sheet: Why-now log",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Digest row?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Digest row?": {
+      "main": [
+        [
+          {
+            "node": "Slack: digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
